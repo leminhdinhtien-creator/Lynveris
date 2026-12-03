@@ -25,8 +25,11 @@ async def check_url(request: CheckRequest, source, model) -> CheckResult:
     p = parse_url(request.url)
     inspection = inspect_url(p)
     prediction = model.predict(p.original)
+    lookup_url = p.fetch_url
+    if not p.query and "?" in p.original.partition("#")[0]:
+        lookup_url += "?"
     threat = (
-        await source.check(p.fetch_url)
+        await source.check(lookup_url)
         if request.use_threat_intelligence
         else ThreatResult(
             status="skipped",

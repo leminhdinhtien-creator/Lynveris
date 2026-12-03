@@ -67,7 +67,11 @@ class OpenPhishCommunity:
                         hashes, invalid = set(), 0
                         for line in lines:
                             try:
-                                canonical = parse_url(line.strip()).fetch_url
+                                url = line.strip()
+                                parsed = parse_url(url)
+                                canonical = parsed.fetch_url
+                                if not parsed.query and "?" in url.partition("#")[0]:
+                                    canonical += "?"
                             except UrlError:
                                 invalid += 1
                                 continue

@@ -55,6 +55,12 @@ Máy local đã tạo khoá giới hạn cho Safe Browsing API, không cần nh�
 
 Safe Browsing dùng cho mục đích phi thương mại theo [điều khoản](https://developers.google.com/safe-browsing/v4/terms). Nếu chuyển sang sản phẩm thương mại cần chọn dịch vụ có điều khoản phù hợp. Cache tuân thủ thời hạn; cảnh báo Google có attribution và URL advisory. Chưa ghi nhận trong nguồn không đồng nghĩa an toàn. Thiếu khoá, timeout, quota và lỗi đều được trả riêng, không thay bằng kết quả giả.
 
+### PhishTank từ bản xuất cục bộ
+
+Đặt `LYNVERIS_PHISHTANK_SNAPSHOT_PATH` tới tệp CSV `online-valid.csv` tải từ [nguồn PhishTank chính thức](https://www.phishtank.org/developer_info.php), rồi khởi động lại backend. URL được đối chiếu trong bộ nhớ của Lynveris. Backend dùng những dòng đã xác minh và đang trực tuyến theo bản xuất. Bản xuất hết hiệu lực 24 giờ sau thời điểm xác minh mới nhất. Hãy giữ tệp bên ngoài Git và thay bằng bản mới khi cần. Phần tích hợp này dùng tệp do người vận hành cung cấp; PhishTank yêu cầu đăng ký khoá nếu tải tự động thường xuyên.
+
+Khi phục vụ Flutter Web cùng origin với FastAPI, có thể bật `LYNVERIS_SERVER_FEEDS_DEFAULT=true` trên backend và build với `--dart-define=LYNVERIS_SERVER_FEEDS_WEB=true`. Các nguồn danh sách đã cấu hình chạy tự động. Công tắc Google gửi URL đã chọn đến Google khi người dùng bật.
+
 ## Docker và PostgreSQL
 
 ```powershell

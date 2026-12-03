@@ -19,7 +19,8 @@ from .config import Settings
 from .database import Base, cleanup, delete_events, engine_for, record_event
 from .model import UrlModel
 from .openphish import OpenPhishCommunity
-from .schemas import CheckRequest, CheckResult
+from .phishtank import PhishTankSnapshot
+from .schemas import CheckRequest, CheckResult, ThreatResult
 from .service import check_url
 from .threats import GoogleSafeBrowsing
 from .urls import UrlError
@@ -91,11 +92,16 @@ def create_app(settings: Settings | None = None):
     engine = engine_for(settings.database_url)
     google = GoogleSafeBrowsing(settings.google_api_key)
     openphish = OpenPhishCommunity(settings.openphish_academic_use)
-    source = {
-        "google": google,
-        "openphish": openphish,
-        "combined": CombinedSources(google, openphish),
+    sources = {
+        "google": [google],
+        "openphish": [openphish],
+        "combined": [google, openphish],
     }[settings.threat_provider]
+    if settings.phishtank_snapshot_path:
+        sources.append(PhishTankSnapshot(settings.phishtank_snapshot_path))
+    source = sources[0] if len(sources) == 1 else CombinedSources(*sources)
+    feeds = [candidate for candidate in sources if candidate is not google]
+    default_feeds = CombinedSources(*feeds) if settings.server_feeds_default and feeds else None
     model = UrlModel(settings.model_directory)
     is_release = settings.deployment_mode == "release"
     if is_release and model.pipeline is None:
@@ -175,7 +181,18 @@ def create_app(settings: Settings | None = None):
         if request.research_consent and not request.deletion_token:
             raise HTTPException(422, "Cần mã xoá dữ liệu khi bật đóng góp thống kê.")
         try:
-            result = await check_url(request, source, model)
+            if default_feeds is not None and not request.use_threat_intelligence:
+                feed_request = request.model_copy(update={"use_threat_intelligence": True})
+                result = await check_url(feed_request, default_feeds, model)
+                if google in sources:
+                    result.threat.checks.append(
+                        ThreatResult(
+                            source=google.SOURCE,
+                            status="skipped" if settings.google_api_key else "not_configured",
+                        )
+                    )
+            else:
+                result = await check_url(request, source, model)
         except UrlError as exc:
             raise HTTPException(422, str(exc)) from None
         if request.research_consent:

@@ -278,6 +278,19 @@ void main() {
     },
   );
 
+  testWidgets('a result without signals still gives a verification step', (
+    tester,
+  ) async {
+    final response = fixtures.result()..['verdict'] = 'no_signs';
+    await tester.pumpWidget(MaterialApp(home: ResultPage(result: response)));
+    final advice = find.textContaining('mở ứng dụng chính thức để xác minh');
+    expect(advice, findsOneWidget);
+    expect(
+      tester.getRect(find.byType(Scaffold)).contains(tester.getCenter(advice)),
+      isTrue,
+    );
+  });
+
   testWidgets(
     'short link result explains the unknown destination in its header',
     (tester) async {
