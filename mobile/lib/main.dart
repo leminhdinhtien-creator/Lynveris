@@ -592,7 +592,7 @@ class _AppShellState extends State<AppShell> {
                   label: const Text('Dán từ bộ nhớ tạm'),
                 ),
               ),
-              if (serverFeedsWeb)
+              if (serverFeeds)
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Tra thêm Google Safe Browsing'),
@@ -848,7 +848,7 @@ class Onboarding extends StatelessWidget {
                 InfoRow(
                   icon: Icons.privacy_tip_outlined,
                   title: 'Quyền riêng tư trong tay bạn',
-                  text: serverFeedsWeb
+                  text: serverFeeds
                       ? 'Lynveris đối chiếu URL với các danh sách trên máy chủ. Bạn có thể chọn tra thêm Google Safe Browsing.'
                       : 'Lịch sử và tra nguồn bên thứ ba mặc định tắt.',
                 ),
@@ -1038,19 +1038,19 @@ class _SettingsPageState extends State<SettingsPage> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
-                  serverFeedsWeb
+                  serverFeeds
                       ? 'Tra thêm Google Safe Browsing'
                       : 'Tra nguồn tin đe doạ',
                 ),
                 subtitle: const Text(
-                  serverFeedsWeb
+                  serverFeeds
                       ? 'Các danh sách đe doạ được đối chiếu trên máy chủ Lynveris. Khi bật Google, URL đã chọn, gồm đường dẫn và tham số, sẽ gửi đến Google.'
                       : pilotWeb
                       ? 'Buổi thử phân tích URL mô phỏng tại máy chủ Lynveris. Tra nguồn ngoài đang tắt.'
                       : 'Cho phép tra nguồn đang cấu hình trên máy chủ. Với Google, URL gồm đường dẫn và tham số được gửi đến Google. Với OpenPhish, URL được đối chiếu trên backend và không gửi đến nguồn. Nguồn có thể bỏ sót hoặc cảnh báo nhầm.',
                 ),
                 value: store.useThreat,
-                onChanged: pilotWeb && !serverFeedsWeb
+                onChanged: pilotWeb && !serverFeeds
                     ? null
                     : store.setThreatLookup,
               ),
@@ -1059,14 +1059,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Đóng góp thống kê tối thiểu'),
                 subtitle: const Text(
-                  liveDemoWeb
-                      ? 'Bản web không thu thập dữ liệu nghiên cứu.'
+                  liveDemoWeb || hostedAndroid
+                      ? 'Bản này không thu thập dữ liệu nghiên cứu.'
                       : pilotWeb
                       ? 'Buổi thử chỉ đếm lượt quét theo mã tham gia để tổng hợp kết quả.'
                       : 'Tự nguyện. Chỉ lưu mức cảnh báo, trạng thái nguồn, phiên bản mô hình và giờ kiểm tra trong 7 ngày. Không lưu URL, tin nhắn hay IP trong dữ liệu nghiên cứu.',
                 ),
                 value: store.researchConsent,
-                onChanged: pilotWeb
+                onChanged: !researchAvailable
                     ? null
                     : (value) async {
                         store.researchConsent = value;
@@ -1074,7 +1074,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
               ),
               const SizedBox(height: 16),
-              if (!pilotWeb)
+              if (researchAvailable)
                 OutlinedButton.icon(
                   onPressed: _deleting
                       ? null
