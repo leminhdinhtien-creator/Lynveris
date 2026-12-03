@@ -41,10 +41,9 @@ class AppStore extends ChangeNotifier {
           jsonDecode(await storage.read('settings') ?? '{}') as Map;
       onboardingDone = settings['onboarding'] == true;
       saveHistory = settings['history'] == true;
-      useThreat = serverFeedsWeb
-          ? settings['webGoogleLookup'] == true
-          : !pilotWeb && settings['threat'] == true;
-      researchConsent = !pilotWeb && settings['research'] == true;
+      useThreat =
+          (!pilotWeb || serverFeeds) && settings[threatPreference] == true;
+      researchConsent = researchAvailable && settings['research'] == true;
       textScale = ((settings['textScale'] as num?)?.toDouble() ?? 1).clamp(
         1,
         1.5,
@@ -113,7 +112,7 @@ class AppStore extends ChangeNotifier {
     final settings = jsonEncode({
       'onboarding': onboardingDone,
       'history': saveHistory,
-      if (serverFeedsWeb) 'webGoogleLookup': useThreat else 'threat': useThreat,
+      threatPreference: useThreat,
       'research': researchConsent,
       'textScale': textScale,
       'api': apiBase,

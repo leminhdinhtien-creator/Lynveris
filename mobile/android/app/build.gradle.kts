@@ -20,6 +20,8 @@ val integrationBuild = dartDefines.any {
     it.startsWith("INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE=")
 }
 val localRelease = "LYNVERIS_LOCAL_RELEASE=true" in dartDefines
+val pilotDebugSigning = "LYNVERIS_HOSTED_ANDROID=true" in dartDefines &&
+    !localRelease && System.getenv("LYNVERIS_PILOT_DEBUG_SIGNING") == "true"
 val qaBuild = project.findProperty("lynverisQa") == "true" ||
     (project.findProperty("target") as? String)?.contains("integration_test") == true ||
     integrationBuild
@@ -77,12 +79,13 @@ android {
         }
         release {
             signingConfig = signingConfigs.findByName("release")
+                ?: if (pilotDebugSigning) signingConfigs.getByName("debug") else null
         }
     }
 }
 
 gradle.taskGraph.whenReady {
-    if (!releaseKeysFile.exists() && allTasks.any { it.name.contains("Release") }) {
+    if (!releaseKeysFile.exists() && !pilotDebugSigning && allTasks.any { it.name.contains("Release") }) {
         throw GradleException("Release signing required: create android/key.properties; see README. Debug builds need no release key.")
     }
 }

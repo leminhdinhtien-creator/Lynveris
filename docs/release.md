@@ -12,6 +12,14 @@ Tại thư mục repo, dùng `.venv` và `.env` đã cấu hình. Chạy `script
 
 `lynveris-1.0.0-https.apk` dùng package chính `vn.lynveris.lynveris`. Bản này yêu cầu HTTPS. Khi chưa biên dịch địa chỉ máy chủ vào APK, màn hình **Kiểm tra** dẫn đến **Thiết lập kết nối**. App kiểm tra `/health` trước khi lưu địa chỉ. Khi build với `--dart-define=API_BASE_URL=https://<máy-chủ>`, địa chỉ cố định cho bản phát hành đó.
 
+Bản APK pilot W08 kết nối dịch vụ HTTPS đã triển khai. OpenPhish và PhishTank được đối chiếu mặc định trên máy chủ. Người dùng có thể bật Google Safe Browsing ngay dưới ô nhập. Bản pilot sử dụng cài đặt Google riêng và không thu thập dữ liệu nghiên cứu trên máy chủ. Giữ khóa ký phù hợp với bản đã cài khi phát hành bản cập nhật tại chỗ.
+
+```powershell
+flutter build apk --release --target-platform android-arm64,android-x64 --dart-define=LYNVERIS_HOSTED_ANDROID=true --dart-define=API_BASE_URL=https://lynveris-live-demo.onrender.com
+```
+
+Bản pilot cài trực tiếp có thể bật `LYNVERIS_PILOT_DEBUG_SIGNING=true` để cập nhật các APK pilot từng ký bằng chứng thư debug của cùng máy. Bản phân phối chính thức cần khóa ký riêng.
+
 Android chỉ chấp nhận cập nhật tại chỗ khi package và chữ ký khớp. Nếu trên thiết bị đã có bản debug cùng package chính, dùng bản local song song khi kiểm thử để giữ dữ liệu debug.
 
 ### Build và xác minh chữ ký
