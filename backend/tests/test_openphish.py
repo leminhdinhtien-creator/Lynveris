@@ -15,7 +15,8 @@ async def test_feed_lookup_is_exact_private_and_cached():
     def serve(request):
         requests.append(request)
         return httpx.Response(
-            200, text="https://bad.example/login?x=1\nhttps://other.example/\nhttps://query.example/?\n"
+            200,
+            text="https://bad.example/login?x=1\nhttps://other.example/\nhttps://query.example/?\n",
         )
 
     source = OpenPhishCommunity(True, transport=httpx.MockTransport(serve))
