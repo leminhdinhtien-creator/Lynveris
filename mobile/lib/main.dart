@@ -592,6 +592,16 @@ class _AppShellState extends State<AppShell> {
                   label: const Text('Dán từ bộ nhớ tạm'),
                 ),
               ),
+              if (liveDemoWeb)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Tra thêm Google Safe Browsing'),
+                  subtitle: const Text(
+                    'Gửi URL đã chọn, gồm đường dẫn và tham số, đến Google.',
+                  ),
+                  value: store.useThreat,
+                  onChanged: _busy ? null : store.setThreatLookup,
+                ),
               if (wide) _checkButton(),
             ],
           ),
@@ -838,7 +848,9 @@ class Onboarding extends StatelessWidget {
                 InfoRow(
                   icon: Icons.privacy_tip_outlined,
                   title: 'Quyền riêng tư trong tay bạn',
-                  text: 'Lịch sử và tra nguồn bên thứ ba mặc định tắt.',
+                  text: liveDemoWeb
+                      ? 'Lynveris đối chiếu URL với OpenPhish. Bạn có thể chọn tra thêm Google Safe Browsing.'
+                      : 'Lịch sử và tra nguồn bên thứ ba mặc định tắt.',
                 ),
               ],
             ),
@@ -1025,69 +1037,81 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Tra nguồn tin đe doạ'),
+                title: const Text(
+                  liveDemoWeb
+                      ? 'Tra thêm Google Safe Browsing'
+                      : 'Tra nguồn tin đe doạ',
+                ),
                 subtitle: const Text(
-                  'Cho phép tra nguồn đang cấu hình trên máy chủ. Với Google, URL gồm đường dẫn và tham số được gửi đến Google. Với OpenPhish, URL được đối chiếu trên backend và không gửi đến nguồn. Nguồn có thể bỏ sót hoặc cảnh báo nhầm.',
+                  liveDemoWeb
+                      ? 'OpenPhish được đối chiếu trên máy chủ Lynveris. Khi bật Google, URL đã chọn, gồm đường dẫn và tham số, sẽ gửi đến Google.'
+                      : pilotWeb
+                      ? 'Buổi thử phân tích URL mô phỏng tại máy chủ Lynveris. Tra nguồn ngoài đang tắt.'
+                      : 'Cho phép tra nguồn đang cấu hình trên máy chủ. Với Google, URL gồm đường dẫn và tham số được gửi đến Google. Với OpenPhish, URL được đối chiếu trên backend và không gửi đến nguồn. Nguồn có thể bỏ sót hoặc cảnh báo nhầm.',
                 ),
                 value: store.useThreat,
-                onChanged: (value) async {
-                  store.useThreat = value;
-                  await store.persist();
-                },
+                onChanged: pilotWeb && !liveDemoWeb
+                    ? null
+                    : store.setThreatLookup,
               ),
               const Divider(),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Đóng góp thống kê tối thiểu'),
                 subtitle: const Text(
-                  'Tự nguyện. Chỉ lưu mức cảnh báo, trạng thái nguồn, phiên bản mô hình và giờ kiểm tra trong 7 ngày. Không lưu URL, tin nhắn hay IP trong dữ liệu nghiên cứu.',
+                  liveDemoWeb
+                      ? 'Bản web không thu thập dữ liệu nghiên cứu.'
+                      : pilotWeb
+                      ? 'Buổi thử chỉ đếm lượt quét theo mã tham gia để tổng hợp kết quả.'
+                      : 'Tự nguyện. Chỉ lưu mức cảnh báo, trạng thái nguồn, phiên bản mô hình và giờ kiểm tra trong 7 ngày. Không lưu URL, tin nhắn hay IP trong dữ liệu nghiên cứu.',
                 ),
                 value: store.researchConsent,
-                onChanged: (value) async {
-                  store.researchConsent = value;
-                  await store.persist();
-                },
+                onChanged: pilotWeb
+                    ? null
+                    : (value) async {
+                        store.researchConsent = value;
+                        await store.persist();
+                      },
               ),
               const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: _deleting
-                    ? null
-                    : () async {
-                        setState(() => _deleting = true);
-                        try {
-                          await widget.api.deleteResearch(store);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Đã xoá thống kê gắn với thiết bị này trên máy chủ.',
+              if (!pilotWeb)
+                OutlinedButton.icon(
+                  onPressed: _deleting
+                      ? null
+                      : () async {
+                          setState(() => _deleting = true);
+                          try {
+                            await widget.api.deleteResearch(store);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Đã xoá thống kê gắn với thiết bị này trên máy chủ.',
+                                  ),
                                 ),
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  e is ApiFailure
-                                      ? e.message
-                                      : 'Chưa xoá được thống kê. Hãy thử lại.',
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    e is ApiFailure ? e.message : 'Chưa xoá được thống kê. Hãy thử lại.',
+                                  ),
                                 ),
-                              ),
-                            );
+                              );
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _deleting = false);
+                            }
                           }
-                        } finally {
-                          if (mounted) {
-                            setState(() => _deleting = false);
-                          }
-                        }
-                      },
-                icon: const Icon(Icons.delete_outline),
-                label: Text(
-                  _deleting ? 'Đang xoá…' : 'Xoá thống kê trên máy chủ',
+                        },
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(
+                    _deleting ? 'Đang xoá…' : 'Xoá thống kê trên máy chủ',
+                  ),
                 ),
-              ),
               const SizedBox(height: 8),
               const InfoRow(
                 icon: Icons.lock_outline,
