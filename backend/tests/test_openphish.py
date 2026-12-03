@@ -14,13 +14,17 @@ async def test_feed_lookup_is_exact_private_and_cached():
 
     def serve(request):
         requests.append(request)
-        return httpx.Response(200, text="https://bad.example/login?x=1\nhttps://other.example/\n")
+        return httpx.Response(
+            200, text="https://bad.example/login?x=1\nhttps://other.example/\nhttps://query.example/?\n"
+        )
 
     source = OpenPhishCommunity(True, transport=httpx.MockTransport(serve))
     found = await source.check("https://bad.example/login?x=1")
     assert found.status == "detected" and found.source == "OpenPhish Community"
     assert found.expires_at > found.checked_at
     assert (await source.check("https://bad.example/login?x=2")).status == "not_found"
+    assert (await source.check("https://query.example/?")).status == "detected"
+    assert (await source.check("https://query.example/")).status == "not_found"
     assert (await source.check("https://other.example/")).cached
     assert len(requests) == 1
     assert str(requests[0].url) == OpenPhishCommunity.ENDPOINT

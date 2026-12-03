@@ -592,12 +592,12 @@ class _AppShellState extends State<AppShell> {
                   label: const Text('Dán từ bộ nhớ tạm'),
                 ),
               ),
-              if (liveDemoWeb)
+              if (serverFeedsWeb)
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Tra thêm Google Safe Browsing'),
                   subtitle: const Text(
-                    'Gửi URL đã chọn, gồm đường dẫn và tham số, đến Google.',
+                    'Lynveris tự đối chiếu danh sách trên máy chủ. Khi bật, URL đã chọn, gồm đường dẫn và tham số, được gửi thêm đến Google.',
                   ),
                   value: store.useThreat,
                   onChanged: _busy ? null : store.setThreatLookup,
@@ -848,8 +848,8 @@ class Onboarding extends StatelessWidget {
                 InfoRow(
                   icon: Icons.privacy_tip_outlined,
                   title: 'Quyền riêng tư trong tay bạn',
-                  text: liveDemoWeb
-                      ? 'Lynveris đối chiếu URL với OpenPhish. Bạn có thể chọn tra thêm Google Safe Browsing.'
+                  text: serverFeedsWeb
+                      ? 'Lynveris đối chiếu URL với các danh sách trên máy chủ. Bạn có thể chọn tra thêm Google Safe Browsing.'
                       : 'Lịch sử và tra nguồn bên thứ ba mặc định tắt.',
                 ),
               ],
@@ -1038,19 +1038,19 @@ class _SettingsPageState extends State<SettingsPage> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
-                  liveDemoWeb
+                  serverFeedsWeb
                       ? 'Tra thêm Google Safe Browsing'
                       : 'Tra nguồn tin đe doạ',
                 ),
                 subtitle: const Text(
-                  liveDemoWeb
-                      ? 'OpenPhish được đối chiếu trên máy chủ Lynveris. Khi bật Google, URL đã chọn, gồm đường dẫn và tham số, sẽ gửi đến Google.'
+                  serverFeedsWeb
+                      ? 'Các danh sách đe doạ được đối chiếu trên máy chủ Lynveris. Khi bật Google, URL đã chọn, gồm đường dẫn và tham số, sẽ gửi đến Google.'
                       : pilotWeb
                       ? 'Buổi thử phân tích URL mô phỏng tại máy chủ Lynveris. Tra nguồn ngoài đang tắt.'
                       : 'Cho phép tra nguồn đang cấu hình trên máy chủ. Với Google, URL gồm đường dẫn và tham số được gửi đến Google. Với OpenPhish, URL được đối chiếu trên backend và không gửi đến nguồn. Nguồn có thể bỏ sót hoặc cảnh báo nhầm.',
                 ),
                 value: store.useThreat,
-                onChanged: pilotWeb && !liveDemoWeb
+                onChanged: pilotWeb && !serverFeedsWeb
                     ? null
                     : store.setThreatLookup,
               ),

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     retention_cleanup_enabled: bool = True
     threat_provider: Literal["google", "openphish", "combined"] = "google"
     openphish_academic_use: bool = False
+    phishtank_snapshot_path: str = ""
+    server_feeds_default: bool = False
     deployment_mode: Literal["development", "release"] = "development"
 
     @property

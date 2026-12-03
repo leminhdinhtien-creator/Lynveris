@@ -7,12 +7,11 @@ from .schemas import ThreatResult
 
 
 class CombinedSources:
-    SOURCE = "Google Safe Browsing + OpenPhish Community"
-
     def __init__(self, *sources):
         if not sources:
             raise ValueError("At least one source is required")
         self.sources = sources
+        self.SOURCE = " + ".join(source.SOURCE for source in sources)
 
     def clear_cache(self):
         for source in self.sources:

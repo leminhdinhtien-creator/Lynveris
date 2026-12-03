@@ -8,6 +8,13 @@ import 'package:url_launcher/link.dart';
 
 import 'visuals.dart';
 
+const _sourceAdvisories = {
+  'Google Safe Browsing':
+      'https://developers.google.com/safe-browsing/v4/support',
+  'OpenPhish Community': 'https://openphish.com/phishing_feeds.html',
+  'PhishTank': 'https://www.phishtank.org/faq.php',
+};
+
 String verdictLabel(String verdict) => switch (verdict) {
   'high' => 'Nguy cơ cao',
   'caution' => 'Cần xác minh',
@@ -266,11 +273,13 @@ class _ResultPageState extends State<ResultPage> {
                 reason: reason,
                 host: _url['hostname'],
                 checkedAt: formatTime(result['checked_at']),
-                shortenerNote: !archival && hasShortener
-                    ? verdict == 'insufficient'
-                          ? 'Xác minh qua kênh chính thức hoặc hỏi địa chỉ đầy đủ trước khi mở.'
-                          : 'Đích của link rút gọn chưa được xác minh.'
-                    : null,
+                actionHint: switch ((archival, hasShortener, verdict)) {
+                  (false, true, 'insufficient') => 'Xác minh qua kênh chính thức hoặc hỏi địa chỉ đầy đủ trước khi mở.',
+                  (false, true, _) =>
+                    'Đích của link rút gọn chưa được xác minh.',
+                  (false, false, 'no_signs') => 'Nếu link yêu cầu đăng nhập, gửi OTP hoặc trả tiền, hãy mở ứng dụng chính thức để xác minh.',
+                  _ => null,
+                },
                 sources: archival
                     ? null
                     : _SourceOverview(
@@ -354,18 +363,15 @@ class _ResultPageState extends State<ResultPage> {
             when !archival) ...[
           const SizedBox(height: 8),
           Text(attribution),
-          Link(
-            uri: Uri.parse(
-              _threat['source'] == 'OpenPhish Community'
-                  ? 'https://openphish.com/phishing_feeds.html'
-                  : 'https://developers.google.com/safe-browsing/v4/support',
+          if (_sourceAdvisories[_threat['source']] case final String advisory)
+            Link(
+              uri: Uri.parse(advisory),
+              target: LinkTarget.blank,
+              builder: (context, followLink) => TextButton(
+                onPressed: followLink,
+                child: const Text('Thông tin về nguồn cảnh báo'),
+              ),
             ),
-            target: LinkTarget.blank,
-            builder: (context, followLink) => TextButton(
-              onPressed: followLink,
-              child: const Text('Thông tin về nguồn cảnh báo'),
-            ),
-          ),
         ],
         const SizedBox(height: 8),
         for (final text in (result['limitations'] as List).whereType<String>())
@@ -388,7 +394,7 @@ class _ReportHeader extends StatelessWidget {
     required this.reason,
     required this.host,
     required this.checkedAt,
-    required this.shortenerNote,
+    required this.actionHint,
     required this.sources,
     required this.icon,
     required this.action,
@@ -396,7 +402,7 @@ class _ReportHeader extends StatelessWidget {
   });
 
   final String label, verdict, reason, host, checkedAt, action;
-  final String? shortenerNote;
+  final String? actionHint;
   final Widget? sources;
   final IconData icon;
   final VoidCallback onAction;
@@ -449,7 +455,7 @@ class _ReportHeader extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(reason, style: const TextStyle(color: ink, height: 1.45)),
-            if (shortenerNote case final String note) ...[
+            if (actionHint case final String note) ...[
               const SizedBox(height: 8),
               Text(
                 note,
@@ -820,6 +826,7 @@ class _SourceRow extends StatelessWidget {
         _ => source,
       };
       final shortStatus = switch (status) {
+        'skipped' when source == 'Google Safe Browsing' => 'Chưa bật tra thêm',
         'timeout' => 'Quá thời gian chờ',
         'not_configured' => 'Chưa cấu hình',
         'quota' => 'Giới hạn lượt',
