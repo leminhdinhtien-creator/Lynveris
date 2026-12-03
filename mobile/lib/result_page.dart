@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/link.dart';
 
@@ -139,17 +141,23 @@ class _ResultPageState extends State<ResultPage> {
     final attribution = !archival && verdict == 'high'
         ? '\n${_threat['attribution'] ?? ''}'
         : '';
+    final summary =
+        'Lynveris · $status\nMáy chủ: $host\nKiểm tra lúc $date'
+        '\n$reason$attribution';
     try {
       await SharePlus.instance.share(
         ShareParams(
           title: 'Kết quả Lynveris',
-          text:
-              'Lynveris · $status\nMáy chủ: $host\nKiểm tra lúc $date'
-              '\n$reason$attribution',
+          text: summary,
+          mailToFallbackEnabled: !kIsWeb,
         ),
       );
     } catch (_) {
       if (!mounted) return;
+      if (kIsWeb) {
+        await _showShareSummary(summary);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Chưa mở được bảng chia sẻ trên thiết bị.'),
@@ -157,6 +165,42 @@ class _ResultPageState extends State<ResultPage> {
       );
     }
   }
+
+  Future<void> _showShareSummary(String summary) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Chia sẻ bản tóm tắt'),
+      content: SingleChildScrollView(child: SelectableText(summary)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Đóng'),
+        ),
+        FilledButton.icon(
+          onPressed: () async {
+            try {
+              await Clipboard.setData(ClipboardData(text: summary));
+            } catch (_) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Hãy bôi đen bản tóm tắt để sao chép.'),
+                ),
+              );
+              return;
+            }
+            if (!mounted || !dialogContext.mounted) return;
+            Navigator.of(dialogContext).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Đã sao chép bản tóm tắt.')),
+            );
+          },
+          icon: const Icon(Icons.copy_outlined),
+          label: const Text('Sao chép'),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
