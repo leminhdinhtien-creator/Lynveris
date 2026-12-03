@@ -104,16 +104,14 @@ class _ResultPageState extends State<ResultPage> {
       }
       if (rule != null) return '${rule['title']}.';
       if (_model['alert'] == true) {
-        return 'Mô hình phát hiện mẫu URL cần xác minh.';
+        return 'Mô hình thấy mẫu địa chỉ đáng ngờ. Hãy xác minh người gửi qua kênh chính thức.';
       }
     }
     if (verdict == 'no_signs') {
       if (signals.any((s) => s['severity'] == 'weak')) {
         return 'Có dấu hiệu nhẹ trong URL. Chạm Xem bằng chứng để đọc chi tiết.';
       }
-      return _threat['status'] == 'skipped'
-          ? 'Phân tích địa chỉ chưa thấy dấu hiệu đáng ngờ. Tra cứu nguồn đang tắt.'
-          : 'Phân tích địa chỉ chưa thấy dấu hiệu đáng ngờ trong phạm vi kiểm tra.';
+      return 'Phân tích địa chỉ chưa thấy dấu hiệu đáng ngờ trong phạm vi kiểm tra.';
     }
     if (signals.any((s) => s['code'] == 'shortener')) {
       return 'Link rút gọn chưa được xác minh địa chỉ đích.';
@@ -168,6 +166,10 @@ class _ResultPageState extends State<ResultPage> {
     final signals = _urlSignals;
     final reason = _reason(verdict, signals);
     final hasShortener = signals.any((s) => s['code'] == 'shortener');
+    final sourceChecks = (_threat['checks'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final visibleChecks = sourceChecks.isEmpty ? [_threat] : sourceChecks;
     final canRetry = widget.onRecheck != null;
     final primaryAction = switch (verdict) {
       'high' => (
@@ -220,6 +222,17 @@ class _ResultPageState extends State<ResultPage> {
                 reason: reason,
                 host: _url['hostname'],
                 checkedAt: formatTime(result['checked_at']),
+                shortenerNote: !archival && hasShortener
+                    ? verdict == 'insufficient'
+                          ? 'Xác minh qua kênh chính thức hoặc hỏi địa chỉ đầy đủ trước khi mở.'
+                          : 'Đích của link rút gọn chưa được xác minh.'
+                    : null,
+                sources: archival
+                    ? null
+                    : _SourceOverview(
+                        checks: visibleChecks,
+                        skipped: _threat['status'] == 'skipped',
+                      ),
                 icon: primaryAction.$1,
                 action: primaryAction.$2,
                 onAction: primaryAction.$3,
@@ -234,15 +247,17 @@ class _ResultPageState extends State<ResultPage> {
               const SizedBox(height: 14),
               _EvidenceCard(
                 key: _evidenceKey,
-                threat: _threat,
+                checks: visibleChecks,
                 model: _model,
                 archival: archival,
                 expired: _expired,
                 signals: signals,
               ),
               const SizedBox(height: 14),
-              if (verdict != 'no_signs' && !archival) ...[
-                _nextStep(verdict, hasShortener),
+              if (verdict != 'no_signs' &&
+                  !archival &&
+                  !(verdict == 'insufficient' && hasShortener)) ...[
+                _nextStep(verdict),
                 const SizedBox(height: 14),
               ],
               _technicalDetails(archival),
@@ -261,7 +276,7 @@ class _ResultPageState extends State<ResultPage> {
     );
   }
 
-  Widget _nextStep(String verdict, bool shortener) => SurfaceCard(
+  Widget _nextStep(String verdict) => SurfaceCard(
     child: InfoRow(
       icon: Icons.assistant_direction_outlined,
       title: 'Việc nên làm tiếp',
@@ -269,7 +284,6 @@ class _ResultPageState extends State<ResultPage> {
         'high' =>
           'Nếu cần kiểm tra tài khoản, hãy vào ứng dụng hoặc trang chính thức.',
         'caution' => 'Kiểm tra người gửi và đối chiếu tên miền qua kênh chính thức trước khi thao tác.',
-        _ when shortener => 'Hỏi người gửi địa chỉ đầy đủ để kiểm tra đích.',
         _ => 'Xem trạng thái từng nguồn và kiểm tra lại khi nguồn hoạt động.',
       },
     ),
@@ -330,12 +344,16 @@ class _ReportHeader extends StatelessWidget {
     required this.reason,
     required this.host,
     required this.checkedAt,
+    required this.shortenerNote,
+    required this.sources,
     required this.icon,
     required this.action,
     required this.onAction,
   });
 
   final String label, verdict, reason, host, checkedAt, action;
+  final String? shortenerNote;
+  final Widget? sources;
   final IconData icon;
   final VoidCallback onAction;
 
@@ -387,6 +405,17 @@ class _ReportHeader extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text(reason, style: const TextStyle(color: ink, height: 1.45)),
+            if (shortenerNote case final String note) ...[
+              const SizedBox(height: 8),
+              Text(
+                note,
+                style: TextStyle(
+                  color: verdictColor('caution'),
+                  fontWeight: FontWeight.w700,
+                  height: 1.4,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -421,6 +450,10 @@ class _ReportHeader extends StatelessWidget {
               'Kiểm tra lúc $checkedAt',
               style: const TextStyle(color: muted, fontSize: 12),
             ),
+            if (sources case final Widget overview) ...[
+              const Divider(height: 20),
+              overview,
+            ],
             const SizedBox(height: 12),
             FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -465,7 +498,6 @@ class _AddressCard extends StatelessWidget {
             caseSensitive: false,
           ).firstMatch(url['original'] as String);
     final path = rawParts?.group(1);
-    final shortener = signals.any((s) => s['code'] == 'shortener');
     final confusables = {
       for (final signal in signals.where((s) => s['code'] == 'brand_homograph'))
         for (final match in RegExp(
@@ -509,18 +541,6 @@ class _AddressCard extends StatelessWidget {
                 ),
               ),
           ],
-          if (shortener)
-            const Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: Text(
-                'Link rút gọn · Chưa xác minh địa chỉ đích.',
-                style: TextStyle(
-                  color: Color(0xFF885B12),
-                  fontWeight: FontWeight.w700,
-                  height: 1.4,
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -611,21 +631,20 @@ class _AddressPart extends StatelessWidget {
 class _EvidenceCard extends StatelessWidget {
   const _EvidenceCard({
     super.key,
-    required this.threat,
+    required this.checks,
     required this.model,
     required this.archival,
     required this.expired,
     required this.signals,
   });
 
-  final Map threat, model;
+  final List<Map> checks;
+  final Map model;
   final bool archival, expired;
   final List<Map> signals;
 
   @override
   Widget build(BuildContext context) {
-    final checks = (threat['checks'] as List? ?? const []).whereType<Map>();
-    final visibleChecks = checks.isEmpty ? [threat] : checks;
     final findings = signals.where((s) => s['severity'] != 'info');
     return SurfaceCard(
       child: Column(
@@ -664,7 +683,7 @@ class _EvidenceCard extends StatelessWidget {
           ),
           const Divider(height: 23),
           const Eyebrow('NGUỒN TRA CỨU'),
-          for (final check in visibleChecks)
+          for (final check in checks)
             _SourceRow(check: check, archival: archival, expired: expired),
         ],
       ),
@@ -672,14 +691,37 @@ class _EvidenceCard extends StatelessWidget {
   }
 }
 
+class _SourceOverview extends StatelessWidget {
+  const _SourceOverview({required this.checks, required this.skipped});
+
+  final List<Map> checks;
+  final bool skipped;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Eyebrow('NGUỒN TRA CỨU'),
+      if (skipped)
+        const Padding(
+          padding: EdgeInsets.only(top: 5),
+          child: Text('Đang tắt tra nguồn', style: TextStyle(color: muted)),
+        )
+      else
+        for (final check in checks) _SourceRow(check: check, compact: true),
+    ],
+  );
+}
+
 class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.check,
-    required this.archival,
-    required this.expired,
+    this.archival = false,
+    this.expired = false,
+    this.compact = false,
   });
   final Map check;
-  final bool archival, expired;
+  final bool archival, expired, compact;
 
   @override
   Widget build(BuildContext context) {
@@ -723,6 +765,53 @@ class _SourceRow extends StatelessWidget {
       ),
       _ => ('Chưa tra được', verdictColor('caution'), Icons.cloud_off_outlined),
     };
+    final source = switch (check['source']) {
+      final String name => name,
+      _ => 'Nguồn tra cứu',
+    };
+    if (compact) {
+      final shortName = switch (source) {
+        'Google Safe Browsing' => 'Google',
+        'OpenPhish Community' => 'OpenPhish',
+        _ => source,
+      };
+      final shortStatus = switch (status) {
+        'timeout' => 'Quá thời gian chờ',
+        'not_configured' => 'Chưa cấu hình',
+        'quota' => 'Giới hạn lượt',
+        _ => label,
+      };
+      return Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: Icon(icon, size: 17, color: color)),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$shortName · ',
+                      style: const TextStyle(
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(
+                      text: shortStatus,
+                      style: TextStyle(color: color),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 13, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Row(
@@ -735,7 +824,7 @@ class _SourceRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${check['source']}',
+                  source,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 Text(label, style: TextStyle(color: color, height: 1.4)),

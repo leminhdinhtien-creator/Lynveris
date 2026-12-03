@@ -247,4 +247,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Quyền riêng tư'), findsWidgets);
   });
+
+  testWidgets(
+    'result header separates a lookup miss from an unavailable source',
+    (tester) async {
+      final response = fixtures.result()
+        ..['threat'] = {
+          'source': 'Google Safe Browsing + OpenPhish Community',
+          'status': 'timeout',
+          'partial': true,
+          'checks': [
+            {'source': 'Google Safe Browsing', 'status': 'timeout'},
+            {'source': 'OpenPhish Community', 'status': 'not_found'},
+          ],
+        };
+      await tester.pumpWidget(MaterialApp(home: ResultPage(result: response)));
+      await tester.pumpAndSettle();
+
+      final firstScreen = tester.getRect(find.byType(Scaffold));
+      for (final status in [
+        'Google · Quá thời gian chờ',
+        'OpenPhish · Chưa ghi nhận',
+      ]) {
+        final row = find.text(status, findRichText: true);
+        expect(row, findsOneWidget);
+        expect(firstScreen.contains(tester.getCenter(row)), isTrue);
+      }
+      expect(find.text('Chưa đủ thông tin'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'short link result explains the unknown destination in its header',
+    (tester) async {
+      final response = fixtures.result()
+        ..['signals'] = [
+          {
+            'source': 'url',
+            'code': 'shortener',
+            'severity': 'weak',
+            'title': 'Link rút gọn',
+            'detail': 'Chưa xác minh đích.',
+          },
+        ];
+      var retries = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResultPage(result: response, onRecheck: () => retries++),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Link rút gọn chưa được xác minh địa chỉ đích.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('hỏi địa chỉ đầy đủ'), findsOneWidget);
+      expect(find.text('Đang tắt tra nguồn'), findsOneWidget);
+      expect(find.text('Thử lại'), findsNothing);
+      await tester.tap(find.text('Xem phần chưa xác minh'));
+      await tester.pumpAndSettle();
+      expect(retries, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
