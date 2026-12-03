@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-const appVersion = '1.2.0';
+const appVersion = '1.2.1';
 const localRelease = bool.fromEnvironment('LYNVERIS_LOCAL_RELEASE');
 const allowDevelopmentHttp = !kReleaseMode || localRelease;
 const compiledApiBase = String.fromEnvironment('API_BASE_URL');
