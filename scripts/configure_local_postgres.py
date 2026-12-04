@@ -69,6 +69,9 @@ def configure(username, password):
                 sql.Identifier(role)
             )
         )
+        driver.execute(
+            sql.SQL("GRANT SELECT, INSERT ON TABLE public.link_reports TO {}").format(sql.Identifier(role))
+        )
         revision = connection.execute(text("select version_num from alembic_version")).scalar_one()
     engine.dispose()
     app_url = URL.create(

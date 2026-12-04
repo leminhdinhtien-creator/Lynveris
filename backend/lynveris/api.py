@@ -17,13 +17,15 @@ from . import __version__
 from .combined_sources import CombinedSources
 from .config import Settings
 from .database import Base, cleanup, delete_events, engine_for, record_event
+from .deep_api import create_router
 from .model import UrlModel
 from .openphish import OpenPhishCommunity
 from .phishtank import PhishTankSnapshot
-from .schemas import CheckRequest, CheckResult, ThreatResult
+from .redirects import RedirectTracer
+from .schemas import CheckRequest, CheckResult, RedirectReport, RedirectRequest, ThreatResult
 from .service import check_url
 from .threats import GoogleSafeBrowsing
-from .urls import UrlError
+from .urls import UrlError, parse_url
 
 
 class RequestGuard:
@@ -103,6 +105,7 @@ def create_app(settings: Settings | None = None):
     feeds = [candidate for candidate in sources if candidate is not google]
     default_feeds = CombinedSources(*feeds) if settings.server_feeds_default and feeds else None
     model = UrlModel(settings.model_directory)
+    tracer = RedirectTracer() if settings.redirect_trace_enabled else None
     is_release = settings.deployment_mode == "release"
     if is_release and model.pipeline is None:
         raise RuntimeError("Release model is missing or incompatible with this runtime.")
@@ -141,6 +144,8 @@ def create_app(settings: Settings | None = None):
         openapi_url=None if is_release else "/openapi.json",
         redirect_slashes=False,
     )
+    if settings.deep_inspection_enabled:
+        app.include_router(create_router(engine, settings.preview_browser))
     app.state.engine, app.state.source, app.state.model = engine, source, model
     app.add_middleware(RequestGuard, limit=settings.rate_limit_per_minute)
     app.add_middleware(
@@ -159,7 +164,12 @@ def create_app(settings: Settings | None = None):
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "lynveris", "version": __version__}
+        return {
+            "status": "ok",
+            "service": "lynveris",
+            "version": __version__,
+            "redirect_trace": tracer is not None,
+        }
 
     @app.get("/ready")
     def ready():
@@ -173,7 +183,7 @@ def create_app(settings: Settings | None = None):
             "model": "ready" if model.pipeline is not None else "unavailable",
             "threat": "configured" if settings.threat_configured else "not_configured",
             "threat_provider": settings.threat_provider,
-            "redirects": "disabled",
+            "redirects": "enabled" if tracer is not None else "disabled",
         }
 
     @app.post("/v1/check", response_model=CheckResult)
@@ -195,6 +205,8 @@ def create_app(settings: Settings | None = None):
                 result = await check_url(request, source, model)
         except UrlError as exc:
             raise HTTPException(422, str(exc)) from None
+        result.redirect_trace_available = tracer is not None or settings.deep_inspection_enabled
+        result.deep_available = settings.deep_inspection_enabled
         if request.research_consent:
             try:
                 await run_in_threadpool(
@@ -209,6 +221,16 @@ def create_app(settings: Settings | None = None):
                     "Không lưu được thống kê đã đồng ý; kết quả kiểm tra vẫn hiển thị."
                 )
         return result
+
+    @app.post("/v1/redirects", response_model=RedirectReport)
+    async def redirects(request: RedirectRequest):
+        if tracer is None:
+            raise HTTPException(404, "Máy chủ này chưa bật kiểm tra chuyển hướng.")
+        try:
+            target = parse_url(request.url)
+        except UrlError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return await tracer.trace(target)
 
     @app.delete("/v1/research")
     def erase(x_deletion_token: str = Header(min_length=32, max_length=128)):

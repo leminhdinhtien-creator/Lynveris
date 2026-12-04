@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     openphish_academic_use: bool = False
     phishtank_snapshot_path: str = ""
     server_feeds_default: bool = False
+    deep_inspection_enabled: bool = False
+    preview_browser: str = ""
+    redirect_trace_enabled: bool = False
     deployment_mode: Literal["development", "release"] = "development"
 
     @property

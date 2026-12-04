@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
+import 'inspection_evidence.dart';
 import 'build_config.dart';
 import 'result_page.dart';
 import 'store.dart';
@@ -317,12 +318,42 @@ class _AppShellState extends State<AppShell> {
         unawaited(
           Navigator.push<void>(
             context,
-            _resultRoute(result, dwell == Duration.zero, () {
-              Navigator.of(context).pop();
-              if (generation == _requestGeneration) {
-                unawaited(_check(retryUrl: urlToCheck));
-              }
-            }),
+            _resultRoute(
+              result,
+              dwell == Duration.zero,
+              onRecheck: () {
+                Navigator.of(context).pop();
+                if (generation == _requestGeneration) {
+                  unawaited(_check(retryUrl: urlToCheck));
+                }
+              },
+              reports: result['deep_available'] == true
+                  ? (id) => ReportActions(
+                      evidenceId: id,
+                      send: (kind, note, evidenceId) =>
+                          widget.api.communityRequest(
+                            store.apiBase,
+                            submission: {
+                              'url': urlToCheck,
+                              'kind': kind,
+                              'note': note,
+                              if (evidenceId != null) 'evidence_id': evidenceId,
+                            },
+                          ),
+                      lookup: (ticket) => widget.api.communityRequest(
+                        store.apiBase,
+                        ticket: ticket,
+                      ),
+                    )
+                  : null,
+              onTrace: result['redirect_trace_available'] == true
+                  ? () => widget.api.traceLink(
+                      urlToCheck,
+                      store.apiBase,
+                      deep: result['deep_available'] == true,
+                    )
+                  : null,
+            ),
           ),
         );
       }
@@ -1183,17 +1214,23 @@ class _SettingsPageState extends State<SettingsPage> {
 
 Route<void> _resultRoute(
   Map<String, dynamic> result,
-  bool reduceMotion,
-  VoidCallback onRecheck,
-) => PageRouteBuilder<void>(
+  bool reduceMotion, {
+  required VoidCallback onRecheck,
+  required Widget Function(String?)? reports,
+  required Future<Map<String, dynamic>> Function()? onTrace,
+}) => PageRouteBuilder<void>(
   transitionDuration: reduceMotion
       ? Duration.zero
       : const Duration(milliseconds: 300),
   reverseTransitionDuration: reduceMotion
       ? Duration.zero
       : const Duration(milliseconds: 220),
-  pageBuilder: (context, animation, secondaryAnimation) =>
-      ResultPage(result: result, onRecheck: onRecheck),
+  pageBuilder: (context, animation, secondaryAnimation) => ResultPage(
+    result: result,
+    onRecheck: onRecheck,
+    onTrace: onTrace,
+    reports: reports,
+  ),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
       FadeTransition(
         opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
