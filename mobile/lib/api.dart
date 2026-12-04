@@ -167,6 +167,25 @@ class ApiClient {
     }
   }
 
+  Future<List> communityLibrary(String base) async {
+    try {
+      final response = await _send(
+        http.Request('GET', endpoint(base, '/v1/community')),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final body = jsonDecode(utf8.decode(response.bodyBytes));
+        if (body is Map && body['entries'] is List) return body['entries'];
+      }
+    } on TimeoutException {
+      throw const ApiFailure('Tra cứu cộng đồng quá thời gian.');
+    } on http.ClientException {
+      throw const ApiFailure('Chưa kết nối được máy chủ.');
+    } on FormatException {
+      throw const ApiFailure('Chưa đọc được danh sách phản ánh.');
+    }
+    throw const ApiFailure('Danh sách phản ánh hiện chưa sẵn sàng.');
+  }
+
   Future<Map> communityRequest(
     String base, {
     String? ticket,

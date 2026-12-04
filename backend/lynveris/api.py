@@ -1,10 +1,12 @@
 import asyncio
 import hashlib
+import logging
 import secrets
 import time
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -99,8 +101,10 @@ def create_app(settings: Settings | None = None):
         "openphish": [openphish],
         "combined": [google, openphish],
     }[settings.threat_provider]
+    snapshot = None
     if settings.phishtank_snapshot_path:
-        sources.append(PhishTankSnapshot(settings.phishtank_snapshot_path))
+        snapshot = PhishTankSnapshot(settings.phishtank_snapshot_path)
+        sources.append(snapshot)
     source = sources[0] if len(sources) == 1 else CombinedSources(*sources)
     feeds = [candidate for candidate in sources if candidate is not google]
     default_feeds = CombinedSources(*feeds) if settings.server_feeds_default and feeds else None
@@ -125,14 +129,29 @@ def create_app(settings: Settings | None = None):
                 except SQLAlchemyError:
                     pass
 
-        task = asyncio.create_task(janitor()) if settings.retention_cleanup_enabled else None
-        yield
-        if task is not None:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        async def refresh_feed():
+            while True:
+                try:
+                    await run_in_threadpool(snapshot.refresh, settings.phishtank_snapshot_path)
+                    delay = 12 * 3600
+                except (ValueError, OSError, httpx.HTTPError, KeyError):
+                    logging.getLogger(__name__).warning(
+                        "PhishTank export unavailable; retaining previous expiry"
+                    )
+                    delay = 3600
+                await asyncio.sleep(delay)
+
+        tasks = []
+        if settings.retention_cleanup_enabled:
+            tasks.append(asyncio.create_task(janitor()))
+        if snapshot is not None and settings.phishtank_auto_refresh:
+            tasks.append(asyncio.create_task(refresh_feed()))
+        try:
+            yield
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         engine.dispose()
 
     app = FastAPI(
@@ -145,7 +164,24 @@ def create_app(settings: Settings | None = None):
         redirect_slashes=False,
     )
     if settings.deep_inspection_enabled:
-        app.include_router(create_router(engine, settings.preview_browser))
+
+        async def assess_destination(url):
+            request = CheckRequest(url=url, use_threat_intelligence=default_feeds is not None)
+            checked = await check_url(request, default_feeds or source, model)
+            return {
+                "hostname": checked.url.hostname,
+                "verdict": checked.verdict,
+                "summary": checked.summary,
+                "model_status": checked.model.status,
+                "signals": [s.title for s in checked.signals if s.severity == "strong"],
+                "sources": [
+                    {"name": s.source, "status": s.status}
+                    for s in checked.threat.checks or [checked.threat]
+                    if s.status != "skipped"
+                ],
+            }
+
+        app.include_router(create_router(engine, settings.preview_browser, assess_destination))
     app.state.engine, app.state.source, app.state.model = engine, source, model
     app.add_middleware(RequestGuard, limit=settings.rate_limit_per_minute)
     app.add_middleware(
@@ -176,6 +212,8 @@ def create_app(settings: Settings | None = None):
         try:
             with engine.connect() as db:
                 db.execute(text("select 1 from research_events limit 1"))
+                if settings.deep_inspection_enabled:
+                    db.execute(text("select 1 from link_reports limit 1"))
         except SQLAlchemyError:
             raise HTTPException(503, "Cơ sở dữ liệu chưa sẵn sàng.") from None
         return {

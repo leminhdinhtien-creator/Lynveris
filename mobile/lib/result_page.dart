@@ -45,6 +45,7 @@ class _ResultPageState extends State<ResultPage> {
   final _addressKey = GlobalKey();
   final _evidenceKey = GlobalKey();
   Timer? _expiryTimer;
+  Map? _guidance;
 
   Map<String, dynamic> get result => widget.result;
   Map get _url => result['url'] as Map;
@@ -221,10 +222,22 @@ class _ResultPageState extends State<ResultPage> {
   @override
   Widget build(BuildContext context) {
     final archival = _historical || _expired;
-    final verdict = archival ? 'insufficient' : result['verdict'] as String;
+    final initial = result['verdict'] as String;
+    final level = _guidance?['level'];
+    final useDeep =
+        !archival &&
+        initial != 'high' &&
+        (level == 'high' || level == 'caution');
+    final verdict = archival
+        ? 'insufficient'
+        : useDeep
+        ? level as String
+        : initial;
     final label = archival ? 'Kết quả lần trước' : verdictLabel(verdict);
     final signals = _urlSignals;
-    final reason = _reason(verdict, signals);
+    final reason = useDeep
+        ? _guidance!['reason'] as String
+        : _reason(verdict, signals);
     final hasShortener = signals.any((s) => s['code'] == 'shortener');
     final onTrace = widget.onTrace;
     final sourceChecks = (_threat['checks'] as List? ?? const [])
@@ -302,7 +315,12 @@ class _ResultPageState extends State<ResultPage> {
               ),
               const SizedBox(height: 14),
               if (onTrace != null && !_historical) ...[
-                RedirectCard(onTrace: onTrace, reports: widget.reports),
+                RedirectCard(
+                  onTrace: onTrace,
+                  reports: widget.reports,
+                  onObserved: (r) =>
+                      setState(() => _guidance = r['guidance'] as Map?),
+                ),
                 const SizedBox(height: 14),
               ],
               _AddressCard(

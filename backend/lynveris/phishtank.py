@@ -72,6 +72,11 @@ class PhishTankSnapshot:
             # A broken export is an unavailable source. Never log any CSV content.
             pass
 
+    def refresh(self, path):
+        from .feed_refresh import download
+
+        self._hashes, self._expires_at = download(Path(path))
+
     def clear_cache(self):
         # This immutable snapshot contains only public source records, no user queries.
         pass
