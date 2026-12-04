@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
-import 'inspection_evidence.dart';
 import 'build_config.dart';
+import 'inspection_evidence.dart';
 import 'result_page.dart';
 import 'store.dart';
 import 'url_input.dart';
@@ -115,6 +116,7 @@ class _AppShellState extends State<AppShell> {
   final _channel = const MethodChannel('vn.lynveris/share');
   bool _busy = false;
   String _scanHost = '';
+  List<String> _anchorNotices = const [];
   int _requestGeneration = 0;
   String? _error;
   String? _retryUrl;
@@ -123,8 +125,8 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'sharedText' && call.arguments is String) {
-        _receive(call.arguments as String);
+      if (call.method == 'sharedText') {
+        _receivePayload(call.arguments);
       }
     });
     _initialShare();
@@ -132,20 +134,33 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _initialShare() async {
     try {
-      final text = await _channel.invokeMethod<String>('getInitialText');
+      final text = await _channel.invokeMethod<Object>('getInitialText');
       if (text != null && mounted) {
-        _receive(text);
+        _receivePayload(text);
       }
     } on MissingPluginException {
       /* Android-only intent bridge. */
     }
   }
 
-  void _receive(String text) {
+  void _receivePayload(Object? payload) {
+    if (payload is String) {
+      _receive(payload);
+    } else if (payload is Map && payload['text'] is String) {
+      final notes = (payload['notices'] as List? ?? const [])
+          .whereType<Map>()
+          .map((n) => "Chữ hiển thị ${n['shown']} dẫn đến ${n['target']}.")
+          .toList();
+      _receive(payload['text'] as String, notes);
+    }
+  }
+
+  void _receive(String text, [List<String> notes = const []]) {
     if (mounted) {
       _requestGeneration++;
       setState(() {
         _busy = false;
+        _anchorNotices = notes;
         _input.text = text.length <= 12000 ? text : text.substring(0, 12000);
         _page = 0;
         _error = null;
@@ -168,6 +183,21 @@ class _AppShellState extends State<AppShell> {
   Future<void> _paste() async {
     final generation = _requestGeneration;
     try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          final payload = await _channel.invokeMethod<Object>(
+            'getClipboardPayload',
+          );
+          if (!mounted || generation != _requestGeneration) return;
+          if (payload is Map ||
+              payload is String && payload.trim().isNotEmpty) {
+            _receivePayload(payload);
+            return;
+          }
+        } on MissingPluginException {
+          // Plain-text clipboard remains available on older installations.
+        }
+      }
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       if (!mounted || generation != _requestGeneration) return;
       if (data?.text == null || data!.text!.trim().isEmpty) {
@@ -330,12 +360,14 @@ class _AppShellState extends State<AppShell> {
               reports: result['deep_available'] == true
                   ? (id) => ReportActions(
                       evidenceId: id,
-                      send: (kind, note, evidenceId) =>
+                      library: () => widget.api.communityLibrary(store.apiBase),
+                      send: (kind, note, evidenceId, publish) =>
                           widget.api.communityRequest(
                             store.apiBase,
                             submission: {
                               'url': urlToCheck,
                               'kind': kind,
+                              'publish_if_reviewed': publish,
                               'note': note,
                               'evidence_id': ?evidenceId,
                             },
@@ -554,6 +586,7 @@ class _AppShellState extends State<AppShell> {
                     tooltip: 'Xoá nội dung',
                     onPressed: () {
                       _input.clear();
+                      _anchorNotices = const [];
                       setState(() {
                         _error = null;
                         _retryUrl = null;
@@ -579,6 +612,9 @@ class _AppShellState extends State<AppShell> {
                   counterText: '',
                 ),
                 onChanged: (_) {
+                  if (_anchorNotices.isNotEmpty) {
+                    setState(() => _anchorNotices = const []);
+                  }
                   if (_error != null) {
                     setState(() {
                       _error = null;
@@ -592,6 +628,12 @@ class _AppShellState extends State<AppShell> {
                   key: _errorKey,
                   padding: const EdgeInsets.only(top: 8),
                   child: _Notice(message),
+                ),
+              for (final notice in _anchorNotices)
+                InfoRow(
+                  icon: Icons.link_off,
+                  title: 'Chữ hiển thị khác đích liên kết',
+                  text: notice,
                 ),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _input,
@@ -775,6 +817,7 @@ class _AppShellState extends State<AppShell> {
                         onRecheck: () {
                           Navigator.pop(resultContext);
                           _input.clear();
+                          _anchorNotices = const [];
                           setState(() {
                             _page = 0;
                             _retryUrl = null;

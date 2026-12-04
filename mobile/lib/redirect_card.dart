@@ -5,8 +5,14 @@ import 'inspection_evidence.dart';
 import 'visuals.dart';
 
 class RedirectCard extends StatefulWidget {
-  const RedirectCard({super.key, required this.onTrace, this.reports});
+  const RedirectCard({
+    super.key,
+    required this.onTrace,
+    this.reports,
+    this.onObserved,
+  });
   final Widget Function(String?)? reports;
+  final ValueChanged<Map<String, dynamic>>? onObserved;
 
   final Future<Map<String, dynamic>> Function() onTrace;
 
@@ -26,7 +32,7 @@ class _RedirectCardState extends State<RedirectCard> {
         title: const Text('Kiểm tra trang mà link dẫn tới?'),
         content: const Text(
           'Máy chủ Lynveris sẽ liên hệ các trang trên đường đi, bao gồm '
-          'đường dẫn và tham số của link. Chế độ sâu chụp ảnh trang và tra cứu IP, tên miền qua dịch vụ bên ngoài. Hãy bỏ qua bước này với link '
+          'đường dẫn và tham số của link. Chế độ sâu chụp ảnh trang và tra cứu thông tin đăng ký, IP và bộ lọc DNS Cloudflare bằng tên máy chủ. Hãy bỏ qua bước này với link '
           'đặt lại mật khẩu, đăng nhập một lần hoặc link riêng tư.',
         ),
         actions: [
@@ -49,7 +55,10 @@ class _RedirectCardState extends State<RedirectCard> {
     });
     try {
       final report = await widget.onTrace();
-      if (mounted) setState(() => _report = report);
+      if (mounted) {
+        setState(() => _report = report);
+        widget.onObserved?.call(report);
+      }
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -67,8 +76,8 @@ class _RedirectCardState extends State<RedirectCard> {
         steps.isEmpty
             ? 'Chưa xác minh được trang đích.'
             : steps.length == 1
-            ? 'Máy chủ không trả chuyển hướng HTTP trong lượt này.'
-            : 'Đã quan sát ${steps.length - 1} lượt chuyển hướng HTTP.',
+            ? 'Chưa quan sát thấy chuyển hướng trong lượt này.'
+            : 'Đã quan sát ${steps.length - 1} lượt chuyển hướng.',
       'blocked' => 'Đã dừng trước một địa chỉ không được phép truy cập.',
       'timeout' => 'Quá thời gian chờ. Chưa xác minh được trang đích.',
       'loop' => 'Các bước chuyển hướng lặp lại. Chưa xác minh được trang đích.',
@@ -102,7 +111,7 @@ class _RedirectCardState extends State<RedirectCard> {
               ),
             const SizedBox(height: 8),
             const Text(
-              'Chỉ quan sát chuyển hướng HTTP tại thời điểm quét. '
+              'Hiển thị các bước chuyển hướng quan sát được tại thời điểm quét. '
               'Trang có thể hiển thị khác khi bật JavaScript.',
               style: TextStyle(color: muted, height: 1.4),
             ),
@@ -170,6 +179,8 @@ class _ObservedHost extends StatelessWidget {
               "${step['scheme'].toUpperCase()} · ${step['http_status']}",
               style: const TextStyle(color: muted),
             ),
+            if (step['via'] == 'meta_refresh')
+              const Text('Trang tự chuyển bằng thẻ HTML.'),
             for (final warning in step['warnings'] as List)
               Text(
                 warning,

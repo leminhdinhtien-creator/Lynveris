@@ -58,10 +58,12 @@ async def details(domain, ip):
     async def geo_record():
         code, _, raw, _ = await fetch("https://ipwho.is/" + quote(ip, safe=""), 30000)
         if code == 200:
-            geo=json.loads(raw)
+            geo = json.loads(raw)
             if geo.get("success") is True:
-                data["Vị trí IP ước tính"]=", ".join(v for v in (geo.get("city"),geo.get("country")) if v)
-                data["Nhà cung cấp IP"]=(geo.get("connection") or {}).get("isp")
+                data["Vị trí IP ước tính"] = ", ".join(
+                    v for v in (geo.get("city"), geo.get("country")) if v
+                )
+                data["Nhà cung cấp IP"] = (geo.get("connection") or {}).get("isp")
 
     async def dns_names():
         import dns.asyncresolver
@@ -74,7 +76,11 @@ async def details(domain, ip):
             return await func()
 
     records = await asyncio.gather(
-        bounded(domain_record), bounded(network_record), bounded(geo_record), bounded(dns_names), return_exceptions=True
+        bounded(domain_record),
+        bounded(network_record),
+        bounded(geo_record),
+        bounded(dns_names),
+        return_exceptions=True,
     )
     if not data.get("Nameserver") and isinstance(records[-1], str):
         data["Nameserver"] = records[-1]

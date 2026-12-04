@@ -13,7 +13,12 @@ from lynveris.deep_api import create_router
 def test_redirect_masks_private_query(monkeypatch):
     async def fetch(url):
         if "start" in url:
-            return 302, {"location": "https://www.iana.org/next?token=private"}, b"", "93.184.216.34"
+            return (
+                302,
+                {"location": "https://www.iana.org/next?token=private"},
+                b"",
+                "93.184.216.34",
+            )
         return 200, {"content-type": "text/plain"}, b"public", "93.184.216.34"
 
     monkeypatch.setattr(preview, "fetch", fetch)
@@ -46,10 +51,11 @@ def test_report_lifecycle(tmp_path):
         key = preview.url_key(payload["url"])
         assert evidence(engine, key, "example.org", None)["review"] is None
         with engine.begin() as conn:
-            conn.execute(update(Report).where(Report.ticket == ticket).values(
-                status="legitimate", review_note="Checked with the owner"
-            ))
+            conn.execute(
+                update(Report)
+                .where(Report.ticket == ticket)
+                .values(status="legitimate", review_note="Checked with the owner")
+            )
         assert client.get(status).json()["status"] == "legitimate"
         assert evidence(engine, key, "example.org", None)["review"]["status"] == "legitimate"
     engine.dispose()
-

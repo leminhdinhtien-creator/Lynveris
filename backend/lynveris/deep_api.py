@@ -1,3 +1,4 @@
+import asyncio
 import time
 from collections import OrderedDict
 from typing import Literal
@@ -8,7 +9,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
-from .community import evidence, receipt, submit
+from .community import evidence, library, receipt, submit
+from .dns_reputation import lookup
 from .domain_info import details
 from .preview import inspect_page, url_key
 from .schemas import RedirectRequest
@@ -19,9 +21,38 @@ class Submission(RedirectRequest):
     kind: Literal["phishing", "mistake"]
     note: str = Field(min_length=4, max_length=800)
     evidence_id: UUID | None = None
+    publish_if_reviewed: bool = False
 
 
-def create_router(engine, executable):
+def inspection_guidance(report):
+    dest = report.get("destination_assessment") or {}
+    final = report["steps"][-1]["hostname"] if report["steps"] else ""
+    if (report.get("review") or {}).get("status") == "phishing":
+        return {"level": "high", "reason": "Phản ánh về chính URL này đã được duyệt là lừa đảo."}
+    if dest.get("verdict") == "high":
+        sources = ", ".join(s["name"] for s in dest["sources"] if s["status"] == "detected")
+        return {"level": "high", "reason": f"{sources} đã ghi nhận nguy cơ ở trang đích {final}."}
+    if report.get("dns_reputation") == "blocked":
+        return {
+            "level": "caution",
+            "reason": f"Bộ lọc tên miền độc hại của Cloudflare chặn {final}.",
+        }
+    if dest.get("verdict") == "caution":
+        return {
+            "level": "caution",
+            "reason": f"Phân tích URL đích {final} phát hiện dấu hiệu cần xác minh.",
+        }
+    if len(report["preview"].get("findings", [])) > 1:
+        return {
+            "level": "caution",
+            "reason": "Trang yêu cầu thông tin đăng nhập và nhắc tới một thương hiệu trên miền khác danh mục đã biết.",
+        }
+    if any(step.get("warnings") for step in report["steps"]):
+        return {"level": "caution", "reason": "Có dấu hiệu đáng ngờ trong địa chỉ trên đường đi."}
+    return None
+
+
+def create_router(engine, executable, assess_destination=None):
     router = APIRouter(prefix="/v1")
     capacity = anyio.CapacityLimiter(2)
     captures = OrderedDict()
@@ -40,14 +71,21 @@ def create_router(engine, executable):
         except anyio.WouldBlock:
             raise HTTPException(429, "Máy quét đang bận. Hãy thử lại.") from None
         try:
-            result = await inspect_page(p.original, executable)
+            destination = []
+            result = await inspect_page(p.original, executable, on_destination=destination.append)
+            if destination and assess_destination:
+                with anyio.move_on_after(5):
+                    result["destination_assessment"] = await assess_destination(destination[0])
             steps = result["steps"]
             preview = result["preview"]
             location = steps[-1] if steps else {}
             domain = location.get("registered_domain") or location.get("hostname")
-            result["domain_info"] = (
-                await details(domain, result["ip"]) if domain and result.get("ip") else {}
-            )
+            if domain and result.get("ip"):
+                result["domain_info"], result["dns_reputation"] = await asyncio.gather(
+                    details(domain, result["ip"]), lookup(location["hostname"])
+                )
+            else:
+                result["domain_info"] = {}
             key = url_key(p.original)
             result.update(
                 await run_in_threadpool(
@@ -58,6 +96,7 @@ def create_router(engine, executable):
                     preview.get("fingerprint"),
                 )
             )
+            result["guidance"] = inspection_guidance(result)
             now = time.monotonic()
             while captures and next(iter(captures.values()))[0] < now:
                 captures.popitem(last=False)
@@ -86,10 +125,14 @@ def create_router(engine, executable):
             engine,
             key,
             capture[3] if capture else p.hostname,
-            request.kind,
+            ("public_" + request.kind) if request.publish_if_reviewed else request.kind,
             request.note.strip(),
             capture[2] if capture else {},
         )
+
+    @router.get("/community")
+    def community():
+        return {"entries": library(engine)}
 
     @router.get("/reports/{ticket}")
     def status(ticket: UUID):

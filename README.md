@@ -1,5 +1,7 @@
 # Lynveris
 
+Android 1.3.0 hỗ trợ đọc đích liên kết trong nội dung chia sẻ, chụp trang và tra cứu phiếu phản ánh. [Chạy bản local và đọc kết quả](docs/destination-inspection.md).
+
 Ứng dụng Android giúp gia đình kiểm tra đường link trong tin nhắn, nhìn rõ hostname thực tế và hiểu lý do cần thận trọng. Flutter → FastAPI → phân tích cấu trúc URL, Unicode, mô hình nếu đã được huấn luyện, và nguồn tin đe doạ khi người dùng bật tra nguồn. Có adapter Google Safe Browsing và OpenPhish Community cho nghiên cứu học thuật/cá nhân. Không cần tài khoản; không đọc SMS, danh bạ hoặc clipboard trong nền; không tự mở link.
 
 **Trạng thái local 29/10/2026:** PostgreSQL 18 đã kết nối bằng role riêng; API đang dùng HistGradientBoosting thật từ metadata PhreshPhish có nhãn và ngày thu thập. Google Safe Browsing và OpenPhish chạy kết hợp thật, khoá chỉ lưu local. Test độc lập 14.073 đầu vào: recall 78,00%, precision 95,81%, FPR **5,03%**, chưa đạt mục tiêu 5%. Model ở mức thử nghiệm, không tuyên bố đạt H1. Thiếu timestamp gán nhãn chính xác và blacklist lịch sử nên chỉ là benchmark hồi cứu theo ngày thu dữ liệu. [Chi tiết model/dữ liệu](docs/model-run-20261029.md), [nguồn áp dụng](docs/sources-applied.md). Model/corpus/secret local không nằm trong Git; checkout mới không tự có model.

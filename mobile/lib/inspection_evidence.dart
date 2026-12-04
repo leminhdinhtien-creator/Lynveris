@@ -56,10 +56,21 @@ class InspectionEvidence extends StatelessWidget {
     final info = report['domain_info'] as Map? ?? {};
     final similar = report['similar'];
     final review = report['review'];
+    final destination = report['destination_assessment'];
+    final destinationVerdict = destination is Map
+        ? destination['verdict']
+        : null;
     final findings = (preview['findings'] as List? ?? []);
-    final title = review is Map && review['status'] == 'phishing'
+    final guidance = report['guidance'];
+    final title = guidance is Map
+        ? guidance['level'] == 'high'
+              ? 'Nguy cơ cao'
+              : 'Cần xác minh thêm'
+        : review is Map && review['status'] == 'phishing'
         ? 'Link đã được duyệt là lừa đảo'
-        : similar is Map || findings.length > 1
+        : destinationVerdict == 'high'
+        ? 'Trang đích có nguy cơ cao'
+        : destinationVerdict == 'caution' || findings.length > 1
         ? 'Cần xác minh thêm'
         : preview['status'] != 'captured'
         ? 'Chưa đủ bằng chứng từ trang đích'
@@ -68,6 +79,31 @@ class InspectionEvidence extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleMedium),
+        if (guidance is Map) Text(guidance['reason'] as String),
+        if (report['dns_reputation'] case final String status)
+          Text(
+            'Cloudflare DNS · ${switch (status) {
+              'blocked' => 'Chặn tên miền ở bộ lọc độc hại',
+              'not_blocked' => 'Bộ lọc trả về địa chỉ IP',
+              'not_applicable' => 'URL dùng IP trực tiếp',
+              _ => 'Chưa xác minh được trạng thái DNS',
+            }}',
+          ),
+        if (destination is Map) ...[
+          Text('Kết quả kiểm tra đích · ${destination['hostname']}'),
+          Text(destination['summary'] as String),
+          for (final signal in destination['signals'] as List)
+            Text('• $signal'),
+          for (final source in destination['sources'] as List)
+            Text(
+              "${source['name']} · ${switch (source['status']) {
+                'detected' => 'Đã ghi nhận',
+                'not_found' => 'Chưa ghi nhận',
+                _ => 'Chưa có kết quả',
+              }}",
+            ),
+        ] else if (report['status'] == 'complete')
+          const Text('Chưa nhận được đánh giá rủi ro của URL đích.'),
         const Divider(height: 28),
         const SectionTitle(Icons.photo_outlined, 'Ảnh trang đích'),
         const SizedBox(height: 8),
@@ -150,11 +186,19 @@ class ReportActions extends StatefulWidget {
     super.key,
     required this.send,
     required this.lookup,
+    required this.library,
     this.evidenceId,
   });
-  final Future<Map> Function(String kind, String note, String? evidenceId) send;
+  final Future<Map> Function(
+    String kind,
+    String note,
+    String? evidenceId,
+    bool publish,
+  )
+  send;
   final Future<Map> Function(String ticket) lookup;
   final String? evidenceId;
+  final Future<List> Function() library;
   @override
   State<ReportActions> createState() => _ReportActionsState();
 }
@@ -167,6 +211,7 @@ class _ReportActionsState extends State<ReportActions> {
     var value = tracking ? (ticket ?? '') : '';
     var kind = 'phishing';
     var attach = false;
+    var publish = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -204,6 +249,15 @@ class _ReportActionsState extends State<ReportActions> {
                   ),
                   onChanged: (v) => refresh(() => value = v.trim()),
                 ),
+                if (!tracking)
+                  CheckboxListTile(
+                    value: publish,
+                    onChanged: (v) => refresh(() => publish = v == true),
+                    title: const Text('Cho phép đăng kết quả sau khi duyệt'),
+                    subtitle: const Text(
+                      'Cộng đồng có thể thấy tên miền và ảnh bạn chọn đính kèm. Mô tả và mã phiếu được giữ riêng.',
+                    ),
+                  ),
                 if (!tracking && widget.evidenceId != null)
                   CheckboxListTile(
                     value: attach,
@@ -236,7 +290,12 @@ class _ReportActionsState extends State<ReportActions> {
     try {
       final res = tracking
           ? await widget.lookup(value)
-          : await widget.send(kind, value, attach ? widget.evidenceId : null);
+          : await widget.send(
+              kind,
+              value,
+              attach ? widget.evidenceId : null,
+              publish,
+            );
       if (!mounted) return;
       const labels = {
         'pending': 'Đang chờ duyệt',
@@ -244,11 +303,63 @@ class _ReportActionsState extends State<ReportActions> {
         'legitimate': 'Đã xác minh hợp lệ',
         'dismissed': 'Đã đóng phiếu',
         'withdrawn': 'Đã thu hồi',
+        'superseded': 'Đã có kết quả xét duyệt mới',
       };
       setState(() {
         ticket = tracking ? value : res['ticket'];
         message = labels[res['status']] ?? 'Đã nhận';
       });
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => message = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> showLibrary() async {
+    setState(() => busy = true);
+    try {
+      final entries = await widget.library();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Phản ánh đã duyệt'),
+          content: SizedBox(
+            width: 430,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (entries.isEmpty)
+                    const Text(
+                      'Chưa có phiếu đã duyệt được người gửi đồng ý công khai.',
+                    ),
+                  if (entries.isNotEmpty)
+                    const Text(
+                      'Mỗi kết quả áp dụng cho URL trong phiếu. Chỉ tên máy chủ được hiển thị.',
+                    ),
+                  for (final e in entries.whereType<Map>())
+                    ListTile(
+                      title: Text(e['hostname'] as String),
+                      subtitle: Text(
+                        e['status'] == 'phishing'
+                            ? 'URL đã ghi nhận lừa đảo'
+                            : 'URL đã xác minh hợp lệ',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
     } on ApiFailure catch (e) {
       if (mounted) setState(() => message = e.message);
     } finally {
@@ -268,6 +379,10 @@ class _ReportActionsState extends State<ReportActions> {
       TextButton(
         onPressed: busy ? null : () => form(true),
         child: const Text('Tra cứu phiếu phản ánh'),
+      ),
+      TextButton(
+        onPressed: busy ? null : showLibrary,
+        child: const Text('Xem phản ánh đã duyệt'),
       ),
       if (message.isNotEmpty) Text(message),
       if (ticket != null)

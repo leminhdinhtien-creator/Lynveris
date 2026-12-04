@@ -2,7 +2,8 @@
 
 import base64
 import hashlib
-import io
+import re
+from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import anyio
@@ -10,6 +11,7 @@ import httpx
 
 from .redirects import BlockedDestination, _public_addresses
 from .urls import BRANDS, inspect_url, parse_url
+from .visual import difference_hash
 
 CSP = (
     "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -23,30 +25,37 @@ async def fetch(url, limit=LIMIT):
     port = 443 if p.scheme == "https" else 80
     checked = await _public_addresses(p, port)
     # Use a numeric peer, validated TLS server name and no system proxy/cookies.
-    ip = checked[0]
     async with httpx.AsyncClient(trust_env=False, timeout=4) as client:
-        uri = httpx.URL(p.fetch_url).copy_with(host=ip)
-        host = f"[{p.hostname}]" if ":" in p.hostname else p.hostname
-        async with client.stream(
-            "GET",
-            uri,
-            headers={"Host": host, "Accept-Encoding": "identity"},
-            extensions={"sni_hostname": p.hostname},
-        ) as response:
-            headers = response.headers
-            body = bytearray()
-            if response.status_code == 200:
-                if headers.get("content-encoding", "identity").lower() != "identity":
-                    raise ValueError("encoding")
-                async for chunk in response.aiter_raw(chunk_size=16384):
-                    if len(body) + len(chunk) > limit:
-                        raise ValueError("size")
-                    body.extend(chunk)
-            return response.status_code, headers, bytes(body), ip
+        for ip in sorted(checked, key=lambda address: ":" in address)[:3]:
+            try:
+                return await fetch_peer(client, p, ip, limit)
+            except (httpx.ConnectTimeout, httpx.ConnectError):
+                continue
+        raise OSError("No checked public address responded")
+
+
+async def fetch_peer(client, p, ip, limit):
+    uri = httpx.URL(p.fetch_url).copy_with(host=ip)
+    host = f"[{p.hostname}]" if ":" in p.hostname else p.hostname
+    async with client.stream(
+        "GET",
+        uri,
+        headers={"Host": host, "Accept-Encoding": "identity"},
+        extensions={"sni_hostname": p.hostname},
+    ) as response:
+        headers = response.headers
+        body = bytearray()
+        if response.status_code == 200:
+            if headers.get("content-encoding", "identity").lower() != "identity":
+                raise ValueError("encoding")
+            async for chunk in response.aiter_raw(chunk_size=16384):
+                if len(body) + len(chunk) > limit:
+                    raise ValueError("size")
+                body.extend(chunk)
+        return response.status_code, headers, bytes(body), ip
 
 
 async def render(url, html, mime, executable):
-    from PIL import Image
     from playwright.async_api import async_playwright
 
     origin = httpx.URL(url)
@@ -125,29 +134,58 @@ async def render(url, html, mime, executable):
                     if current_domain not in brand["domains"] and any(
                         token in page_title for token in brand["tokens"]
                     ):
-                        labels.append(f"Tiêu đề nhắc đến {brand['name']}. Miền {current_domain} khác các miền tham chiếu đã biết của tổ chức này.")
+                        labels.append(
+                            f"Tiêu đề nhắc đến {brand['name']}. Miền {current_domain} khác các miền tham chiếu đã biết của tổ chức này."
+                        )
                 await field.evaluate(
                     "(el) => el.style.setProperty('outline','3px solid #cb351e','important')"
                 )
             shot = await page.screenshot(type="jpeg", quality=65, timeout=4500)
-            img = Image.open(io.BytesIO(shot)).convert("L").resize((9, 8))
-            bits = "".join(
-                "1" if img.getpixel((x, y)) > img.getpixel((x + 1, y)) else "0"
-                for y in range(8)
-                for x in range(8)
-            )
             return {
                 "status": "captured",
                 "jpeg": base64.b64encode(shot).decode("ascii"),
                 "title": (await page.title())[:160],
                 "findings": labels,
-                "fingerprint": format(int(bits, 2), "016x"),
+                "fingerprint": difference_hash(shot),
             }
         finally:
             await browser.close()
 
 
-async def inspect_page(url, executable):
+class MetaRefresh(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.target = None
+        self.base = None
+        self.in_template = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "template":
+            self.in_template += 1
+        if self.in_template or tag not in {"base", "meta"}:
+            return
+        values = dict(attrs)
+        if tag == "base" and self.base is None and values.get("href"):
+            self.base = values["href"]
+        if (
+            tag == "meta"
+            and self.target is None
+            and (values.get("http-equiv") or "").strip().lower() == "refresh"
+        ):
+            match = re.fullmatch(
+                r"""\s*([0-9]+(?:\.[0-9]+)?)\s*;\s*url\s*=\s*(.*?)\s*""",
+                values.get("content") or "",
+                flags=re.I,
+            )
+            if match and float(match[1]) <= 5:
+                self.target = match[2].strip("'\"")
+
+    def handle_endtag(self, tag):
+        if tag == "template" and self.in_template:
+            self.in_template -= 1
+
+
+async def inspect_page(url, executable, *, on_destination=None):
     steps = []
     seen = set()
     result = {"status": "incomplete", "steps": steps, "preview": {"status": "unavailable"}}
@@ -179,9 +217,19 @@ async def inspect_page(url, executable):
                     url = urljoin(url, location)
                     continue
                 if code == 200:
-                    result["status"] = "complete"
                     mime = hdr.get("content-type", "")
-                    if mime.split(";")[0].strip().lower() == "text/html":
+                    is_html = mime.split(";")[0].strip().lower() == "text/html"
+                    if is_html:
+                        refresh = MetaRefresh()
+                        refresh.feed(body[:65536].decode("utf-8", errors="replace"))
+                        if refresh.target:
+                            url = urljoin(urljoin(url, refresh.base or ""), refresh.target)
+                            steps[-1]["via"] = "meta_refresh"
+                            continue
+                    result["status"] = "complete"
+                    if on_destination is not None:
+                        on_destination(p.fetch_url)
+                    if is_html:
                         try:
                             from playwright.async_api import Error as BrowserError
 
