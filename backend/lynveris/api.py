@@ -20,6 +20,7 @@ from .combined_sources import CombinedSources
 from .config import Settings
 from .database import Base, cleanup, delete_events, engine_for, record_event
 from .deep_api import create_router
+from .domain_feeds import ARMY, CERT, DomainFeed
 from .model import UrlModel
 from .openphish import OpenPhishCommunity
 from .phishtank import PhishTankSnapshot
@@ -105,6 +106,8 @@ def create_app(settings: Settings | None = None):
     if settings.phishtank_snapshot_path:
         snapshot = PhishTankSnapshot(settings.phishtank_snapshot_path)
         sources.append(snapshot)
+    domain_feeds = [DomainFeed(CERT), DomainFeed(ARMY)] if settings.domain_feeds_enabled else []
+    sources.extend(domain_feeds)
     source = sources[0] if len(sources) == 1 else CombinedSources(*sources)
     feeds = [candidate for candidate in sources if candidate is not google]
     default_feeds = CombinedSources(*feeds) if settings.server_feeds_default and feeds else None
@@ -141,7 +144,7 @@ def create_app(settings: Settings | None = None):
                     delay = 3600
                 await asyncio.sleep(delay)
 
-        tasks = []
+        tasks = [asyncio.create_task(feed.maintain()) for feed in domain_feeds]
         if settings.retention_cleanup_enabled:
             tasks.append(asyncio.create_task(janitor()))
         if snapshot is not None and settings.phishtank_auto_refresh:
@@ -175,7 +178,12 @@ def create_app(settings: Settings | None = None):
                 "model_status": checked.model.status,
                 "signals": [s.title for s in checked.signals if s.severity == "strong"],
                 "sources": [
-                    {"name": s.source, "status": s.status}
+                    {
+                        "name": s.source,
+                        "status": s.status,
+                        "checked_at": s.checked_at,
+                        "feed_received_at": s.feed_received_at,
+                    }
                     for s in checked.threat.checks or [checked.threat]
                     if s.status != "skipped"
                 ],

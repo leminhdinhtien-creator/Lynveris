@@ -71,10 +71,12 @@ def main():
     except RuntimeError:
         pass
     locate("Chữ hiển thị khác đích liên kết", scroll=True)
-    locate("www.hutech.edu.vn dẫn đến www.iana.org")
+    locate("www.hutech.edu.vn dẫn đến www.iana.org", scroll=True)
     shot("android-anchor-130.png")
     tap(locate("Kiểm tra đường link"))
     locate("Phiếu kiểm tra")
+    locate("Phishing Army", scroll=True)
+    shot("android-sources-130.png")
     tap(locate("Phân tích sâu và xem ảnh", scroll=True))
     tap(locate("Bắt đầu lần theo"))
     time.sleep(12)
