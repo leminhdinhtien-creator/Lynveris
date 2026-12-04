@@ -60,6 +60,24 @@ class UrlInfo(BaseModel):
     has_userinfo: bool
 
 
+class RedirectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=1, max_length=4096)
+
+
+class RedirectStep(BaseModel):
+    hostname: str
+    registered_domain: str | None
+    scheme: Literal["http", "https"]
+    http_status: int
+    warnings: list[str]
+
+
+class RedirectReport(BaseModel):
+    status: Literal["complete", "incomplete", "blocked", "timeout", "loop", "limit"]
+    steps: list[RedirectStep]
+
+
 class CheckResult(BaseModel):
     id: str
     checked_at: datetime
@@ -71,6 +89,8 @@ class CheckResult(BaseModel):
     model: ModelResult
     threat: ThreatResult
     redirect: dict[str, str]
+    deep_available: bool = False
+    redirect_trace_available: bool = False
     limitations: list[str]
     actions: list[str]
     versions: dict[str, str]

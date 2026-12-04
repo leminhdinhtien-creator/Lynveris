@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/link.dart';
 
+import 'redirect_card.dart';
 import 'visuals.dart';
 
 const _sourceAdvisories = {
@@ -23,10 +24,18 @@ String verdictLabel(String verdict) => switch (verdict) {
 };
 
 class ResultPage extends StatefulWidget {
-  const ResultPage({super.key, required this.result, this.onRecheck});
+  const ResultPage({
+    super.key,
+    required this.result,
+    this.onRecheck,
+    this.onTrace,
+    this.reports,
+  });
 
   final Map<String, dynamic> result;
+  final Widget Function(String?)? reports;
   final VoidCallback? onRecheck;
+  final Future<Map<String, dynamic>> Function()? onTrace;
 
   @override
   State<ResultPage> createState() => _ResultPageState();
@@ -217,6 +226,7 @@ class _ResultPageState extends State<ResultPage> {
     final signals = _urlSignals;
     final reason = _reason(verdict, signals);
     final hasShortener = signals.any((s) => s['code'] == 'shortener');
+    final onTrace = widget.onTrace;
     final sourceChecks = (_threat['checks'] as List? ?? const [])
         .whereType<Map>()
         .toList();
@@ -291,6 +301,10 @@ class _ResultPageState extends State<ResultPage> {
                 onAction: primaryAction.$3,
               ),
               const SizedBox(height: 14),
+              if (onTrace != null && !_historical) ...[
+                RedirectCard(onTrace: onTrace, reports: widget.reports),
+                const SizedBox(height: 14),
+              ],
               _AddressCard(
                 key: _addressKey,
                 url: _url,

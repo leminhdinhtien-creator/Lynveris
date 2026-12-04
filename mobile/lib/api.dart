@@ -51,13 +51,16 @@ class ApiClient {
     return uri.replace(path: uri.path.replaceAll(RegExp(r'/+$'), '') + path);
   }
 
-  Future<http.Response> _send(http.Request request) async {
+  Future<http.Response> _send(
+    http.Request request, {
+    int maxBytes = 256 * 1024,
+  }) async {
     // Never resend URLs or deletion tokens to a redirect target.
     request.followRedirects = false;
     final response = await _client.send(request);
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      if (bytes.length + chunk.length > 256 * 1024) {
+      if (bytes.length + chunk.length > maxBytes) {
         throw const ApiFailure('Máy chủ trả dữ liệu quá lớn.');
       }
       bytes.add(chunk);
@@ -161,6 +164,102 @@ class ApiClient {
       );
     } on FormatException {
       throw const ApiFailure('Máy chủ chưa xác nhận xoá thống kê.');
+    }
+  }
+
+  Future<Map> communityRequest(
+    String base, {
+    String? ticket,
+    Map? submission,
+  }) async {
+    final path = ticket == null
+        ? '/v1/reports'
+        : '/v1/reports/${Uri.encodeComponent(ticket)}';
+    final req = http.Request(
+      ticket == null ? 'POST' : 'GET',
+      endpoint(base, path),
+    );
+    if (submission != null) {
+      req.headers['Content-Type'] = 'application/json';
+      req.body = jsonEncode(submission);
+    }
+    try {
+      final response = await _send(req).timeout(const Duration(seconds: 10));
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          body is Map &&
+          body['status'] is String)
+        return body;
+      throw ApiFailure(
+        body is Map && body['detail'] is String
+            ? body['detail']
+            : 'Máy chủ chưa xử lý được phiếu.',
+      );
+    } on TimeoutException {
+      throw const ApiFailure('Trao đổi phiếu quá thời gian.');
+    } on http.ClientException {
+      throw const ApiFailure('Chưa kết nối được máy chủ.');
+    } on FormatException {
+      throw const ApiFailure('Chưa đọc được trạng thái phiếu.');
+    }
+  }
+
+  Future<Map<String, dynamic>> traceLink(
+    String url,
+    String base, {
+    bool deep = false,
+  }) async {
+    try {
+      final request =
+          http.Request(
+              'POST',
+              endpoint(base, deep ? '/v1/inspect' : '/v1/redirects'),
+            )
+            ..headers['Content-Type'] = 'application/json'
+            ..body = jsonEncode({'url': url});
+      final response = await _send(
+        request,
+        maxBytes: 768 * 1024,
+      ).timeout(Duration(seconds: deep ? 40 : 12));
+      if (response.statusCode == 404) {
+        throw const ApiFailure('Máy chủ này chưa bật kiểm tra chuyển hướng.');
+      }
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 200 &&
+          body is Map<String, dynamic> &&
+          const {
+            'complete',
+            'incomplete',
+            'blocked',
+            'timeout',
+            'loop',
+            'limit',
+          }.contains(body['status']) &&
+          body['steps'] is List &&
+          (body['steps'] as List).length <= 6 &&
+          (body['steps'] as List).every(
+            (step) =>
+                step is Map &&
+                step['hostname'] is String &&
+                step['http_status'] is int &&
+                const {'http', 'https'}.contains(step['scheme']) &&
+                step['warnings'] is List &&
+                (step['warnings'] as List).every(
+                  (warning) => warning is String,
+                ),
+          )) {
+        return body;
+      }
+      throw const ApiFailure('Chưa đọc được đường đi của link. Hãy thử lại.');
+    } on TimeoutException {
+      throw const ApiFailure(
+        'Máy chủ mất quá nhiều thời gian để lần theo link.',
+      );
+    } on http.ClientException {
+      throw const ApiFailure('Chưa kết nối được với máy chủ Lynveris.');
+    } on FormatException {
+      throw const ApiFailure('Kết quả chuyển hướng từ máy chủ không hợp lệ.');
     }
   }
 }
