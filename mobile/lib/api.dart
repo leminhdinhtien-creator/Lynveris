@@ -189,8 +189,9 @@ class ApiClient {
       if (response.statusCode >= 200 &&
           response.statusCode < 300 &&
           body is Map &&
-          body['status'] is String)
+          body['status'] is String) {
         return body;
+      }
       throw ApiFailure(
         body is Map && body['detail'] is String
             ? body['detail']

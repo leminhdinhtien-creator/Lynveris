@@ -337,7 +337,7 @@ class _AppShellState extends State<AppShell> {
                               'url': urlToCheck,
                               'kind': kind,
                               'note': note,
-                              if (evidenceId != null) 'evidence_id': evidenceId,
+                              'evidence_id': ?evidenceId,
                             },
                           ),
                       lookup: (ticket) => widget.api.communityRequest(
