@@ -17,6 +17,7 @@ if ($Deep) {
     $env:LYNVERIS_DEEP_INSPECTION_ENABLED = 'true'
     $env:LYNVERIS_REDIRECT_TRACE_ENABLED = 'true'
     $env:LYNVERIS_SERVER_FEEDS_DEFAULT = 'true'
+    $env:LYNVERIS_DOMAIN_FEEDS_ENABLED = 'true'
     $savedFeed = & $pythonExe -c "from lynveris.config import Settings; print(Settings().phishtank_snapshot_path or '')"
     if (-not $savedFeed) {
         $env:LYNVERIS_PHISHTANK_SNAPSHOT_PATH = Join-Path $projectRoot '.verification/feeds/phishtank.csv'

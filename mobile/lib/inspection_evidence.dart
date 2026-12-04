@@ -99,8 +99,12 @@ class InspectionEvidence extends StatelessWidget {
               "${source['name']} · ${switch (source['status']) {
                 'detected' => 'Đã ghi nhận',
                 'not_found' => 'Chưa ghi nhận',
+                'timeout' => 'Quá thời gian chờ',
+                'quota' => 'Nguồn giới hạn lượt tra',
+                'error' => 'Lỗi nguồn',
+                'not_configured' => 'Chưa cấu hình',
                 _ => 'Chưa có kết quả',
-              }}",
+              }}${source['checked_at'] is String ? ' · ${formatTime(source['checked_at'])}' : ''}",
             ),
         ] else if (report['status'] == 'complete')
           const Text('Chưa nhận được đánh giá rủi ro của URL đích.'),

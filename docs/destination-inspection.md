@@ -20,6 +20,15 @@ Chrome đã cài trên Windows được dùng để chụp trang. Có thể đ�
 - Mô hình và nguồn phía máy chủ được áp dụng lại cho URL đích đã quan sát. Bộ lọc DNS Cloudflare chỉ nhận hostname. Lynveris đối chiếu với DNS chuẩn khi bộ lọc trả về địa chỉ chặn. RDAP, DNS và tra IP chỉ hiển thị trường thực sự nhận được.
 - Một kết quả đã duyệt về đúng URL hoặc một nguồn ghi nhận đích có thể nâng cảnh báo. Ảnh giống mẫu được trình bày để so sánh. So ảnh đơn lẻ không nâng mức rủi ro. Phiếu lịch sử giữ kết quả kiểm tra nhanh ban đầu. [Tài liệu Cloudflare](https://developers.cloudflare.com/1.1.1.1/setup/)
 
+## Nguồn của bản Android local
+
+Khi chạy `start-dev.ps1 -Deep`, lượt kiểm tra nhanh đối chiếu OpenPhish Community và PhishTank theo URL, CERT Polska và Phishing Army theo tên miền. Google Safe Browsing chỉ nhận URL nếu người dùng bật tra thêm Google. Cloudflare DNS nằm trong phần phân tích sâu và chỉ kiểm tra tên máy chủ. VirusTotal, urlscan.io và ScamAdviser là đường dẫn đối chiếu mà người dùng tự mở.
+
+- **CERT Polska** cập nhật danh sách nhằm bảo vệ người dùng Ba Lan. Lynveris làm mới trước 5 phút và xét các tên miền con của mục bị liệt kê. [Thông số của CERT Polska](https://cert.pl/en/warning-list/)
+- **Phishing Army** đối chiếu tên máy chủ với danh sách tổng hợp. Danh sách có dùng lại dữ liệu của OpenPhish, PhishTank và CERT Polska. Số nguồn ghi nhận không dùng để tính xác suất lừa đảo. [Nguồn đầu vào](https://phishing.army/sources/) · [Điều kiện sử dụng](https://phishing.army/license/)
+- Mỗi nguồn cho biết thời điểm tra và tình trạng riêng. Khi phiên dữ liệu hết hiệu lực và tải lại thất bại, ứng dụng báo chưa tra được. Danh sách mới thay thế danh sách cũ, kể cả khi nhà cung cấp gỡ một tên miền.
+- Để lặp lại phép kiểm tra thật trên máy đã mở API, chạy `.venv/Scripts/python scripts/verify_live_sources.py --output artifacts/deep-android/five-live-sources.json`. Script chọn mẫu từ từng nhà cung cấp và gửi URL tới API local ở chế độ nhanh, không kết nối tới website bị liệt kê. Đây là kiểm thử tích hợp; hiệu quả phát hiện URL mới cần tập đánh giá độc lập.
+
 ## Phản ánh và quyền riêng tư
 
 Phiếu mới mặc định riêng tư. Người gửi có thể chủ động cho phép công khai kết quả sau duyệt và chọn riêng việc đính kèm ảnh. Danh sách công khai giới hạn 50 mục, chỉ hiện tên máy chủ, trạng thái của URL và thời điểm gửi. Mã phiếu dành riêng cho người gửi và quản trị viên. Bảng lưu dấu băm URL để đối chiếu chính xác, tránh lưu đường dẫn và truy vấn nguyên văn. Người xét duyệt cần bỏ ảnh có dữ liệu cá nhân khỏi kho công khai.

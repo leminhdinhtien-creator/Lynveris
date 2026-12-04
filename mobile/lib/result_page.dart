@@ -14,6 +14,8 @@ const _sourceAdvisories = {
       'https://developers.google.com/safe-browsing/v4/support',
   'OpenPhish Community': 'https://openphish.com/phishing_feeds.html',
   'PhishTank': 'https://www.phishtank.org/faq.php',
+  'CERT Polska': 'https://cert.pl/en/warning-list/',
+  'Phishing Army': 'https://phishing.army/sources/',
 };
 
 String verdictLabel(String verdict) => switch (verdict) {
@@ -98,6 +100,7 @@ class _ResultPageState extends State<ResultPage> {
     final category = switch (categories.firstOrNull) {
       'SOCIAL_ENGINEERING' => 'dấu hiệu lừa người dùng (như phishing)',
       'PHISHING' => 'phishing',
+      'PHISHING_DOMAIN' => 'tên miền liên quan đến lừa đảo',
       'MALWARE' => 'mã độc',
       'UNWANTED_SOFTWARE' => 'phần mềm không mong muốn',
       _ => 'nguy cơ',
@@ -779,11 +782,20 @@ class _SourceOverview extends StatelessWidget {
   final List<Map> checks;
   final bool skipped;
 
+  int get completed => checks
+      .where((c) => c['status'] == 'detected' || c['status'] == 'not_found')
+      .length;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const Eyebrow('NGUỒN TRA CỨU'),
+      if (!skipped)
+        Text(
+          '$completed/${checks.length} nguồn có kết quả ở lần kiểm tra này',
+          style: const TextStyle(color: muted),
+        ),
       if (skipped)
         const Padding(
           padding: EdgeInsets.only(top: 5),
@@ -911,6 +923,19 @@ class _SourceRow extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 Text(label, style: TextStyle(color: color, height: 1.4)),
+                if (source == 'CERT Polska')
+                  const Text(
+                    'Danh sách tên miền do CERT Polska công bố. Kiểm tra cả tên miền con.',
+                  ),
+                if (source == 'Phishing Army')
+                  const Text(
+                    'Kiểm tra tên máy chủ trong danh sách tổng hợp. Một số dữ liệu trùng với OpenPhish, PhishTank và CERT Polska.',
+                  ),
+                if (check['feed_received_at'] case final String received)
+                  Text(
+                    'Nhận danh sách lúc ${formatTime(received)}',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
                 if (check['checked_at'] case final String time)
                   Text(
                     'Tra lúc ${formatTime(time)}',
