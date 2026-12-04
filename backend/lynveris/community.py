@@ -116,6 +116,14 @@ def main():
             )
         else:
             values = dict(status=args.action, review_note=args.reason)
+        if args.action in {"phishing", "legitimate"}:
+            digest = conn.scalar(select(Report.url_digest).where(Report.ticket == args.ticket))
+            conn.execute(
+                update(Report).where(
+                    Report.url_digest == digest, Report.ticket != args.ticket,
+                    Report.status.in_(["phishing", "legitimate"]),
+                ).values(status="superseded", screenshot=None, fingerprint=None)
+            )
         affected = conn.execute(update(Report).where(Report.ticket == args.ticket).values(**values))
         if not affected.rowcount:
             parser.error("Unknown ticket")

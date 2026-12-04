@@ -63,7 +63,7 @@ def create_router(engine, executable):
                 captures.popitem(last=False)
             if preview.get("jpeg"):
                 token = str(uuid4())
-                captures[token] = (now + 600, key, preview)
+                captures[token] = (now + 600, key, preview, location.get("hostname") or p.hostname)
                 if len(captures) > 64:
                     captures.popitem(last=False)
                 result["evidence_id"] = token
@@ -75,6 +75,8 @@ def create_router(engine, executable):
     def report(request: Submission):
         p = checked(request.url)
         key = url_key(p.original)
+        if len(request.note.strip()) < 4:
+            raise HTTPException(422, "Vui lòng mô tả lý do phản ánh.")
         capture = captures.get(str(request.evidence_id))
         if request.evidence_id and (
             not capture or capture[0] < time.monotonic() or capture[1] != key
@@ -83,7 +85,7 @@ def create_router(engine, executable):
         return submit(
             engine,
             key,
-            p.hostname,
+            capture[3] if capture else p.hostname,
             request.kind,
             request.note.strip(),
             capture[2] if capture else {},
