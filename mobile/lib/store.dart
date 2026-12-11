@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'build_config.dart';
+import 'family_watch_bridge.dart';
+import 'voice_bridge.dart';
 
 abstract class KeyValueStorage {
   Future<String?> read(String key);
@@ -26,10 +28,15 @@ class AppStore extends ChangeNotifier {
   bool onboardingDone = false,
       saveHistory = false,
       useThreat = false,
+      enableSandbox = true,
+      voiceAlertEnabled = true,
       researchConsent = false;
   double textScale = 1;
   String apiBase = defaultApiBase;
   String deletionToken = '';
+  String familyCode = '';
+  String familyMemberName = '';
+  String familyRole = 'protected';
   final _serverTokens = <String, String>{};
   List<Map<String, dynamic>> history = [];
   String? storageError;
@@ -41,6 +48,11 @@ class AppStore extends ChangeNotifier {
           jsonDecode(await storage.read('settings') ?? '{}') as Map;
       onboardingDone = settings['onboarding'] == true;
       saveHistory = settings['history'] == true;
+      enableSandbox = settings['sandbox'] != false;
+      voiceAlertEnabled = settings['voiceAlert'] != false;
+      familyCode = (settings['familyCode'] as String?) ?? '';
+      familyMemberName = (settings['familyMemberName'] as String?) ?? '';
+      familyRole = (settings['familyRole'] as String?) ?? 'protected';
       useThreat =
           (!pilotWeb || serverFeeds) && settings[threatPreference] == true;
       researchConsent = researchAvailable && settings['research'] == true;
@@ -97,12 +109,56 @@ class AppStore extends ChangeNotifier {
     if (deletionToken.isEmpty) {
       deletionToken = _newToken();
     }
+    if (storage is DeviceStorage) {
+      VoiceBridge.defaultApiBase = apiBase;
+    }
     await persist();
+    await _syncFamilyWatch();
+  }
+
+  /// Keeps the native background SOS watcher in step with the family-room role.
+  Future<void> _syncFamilyWatch() async {
+    if (storage is! DeviceStorage) return;
+    await FamilyWatchBridge.sync(
+      apiBase: apiBase,
+      familyCode: familyCode,
+      memberName: familyMemberName,
+      role: familyRole,
+    );
   }
 
   Future<void> setThreatLookup(bool enabled) async {
     useThreat = enabled;
     await persist();
+  }
+
+  Future<void> setSandboxMode(bool enabled) async {
+    enableSandbox = enabled;
+    await persist();
+  }
+
+  Future<void> setVoiceAlert(bool enabled) async {
+    voiceAlertEnabled = enabled;
+    await persist();
+  }
+
+  Future<void> setFamilyRoom({
+    required String code,
+    required String memberName,
+    required String role,
+  }) async {
+    familyCode = code.trim().toUpperCase();
+    familyMemberName = memberName.trim();
+    familyRole = role;
+    await persist();
+    await _syncFamilyWatch();
+  }
+
+  Future<void> leaveFamilyRoom() async {
+    familyCode = '';
+    familyMemberName = '';
+    await persist();
+    await _syncFamilyWatch();
   }
 
   Future<void> persist() async {
@@ -112,6 +168,11 @@ class AppStore extends ChangeNotifier {
     final settings = jsonEncode({
       'onboarding': onboardingDone,
       'history': saveHistory,
+      'sandbox': enableSandbox,
+      'voiceAlert': voiceAlertEnabled,
+      'familyCode': familyCode,
+      'familyMemberName': familyMemberName,
+      'familyRole': familyRole,
       threatPreference: useThreat,
       'research': researchConsent,
       'textScale': textScale,
@@ -144,7 +205,11 @@ class AppStore extends ChangeNotifier {
       researchConsent = false;
     }
     apiBase = value;
+    if (storage is DeviceStorage) {
+      VoiceBridge.defaultApiBase = apiBase;
+    }
     await persist();
+    await _syncFamilyWatch();
   }
 
   Future<void> setHistory(bool value) async {
@@ -193,11 +258,17 @@ String _newToken() {
 
 Map<String, dynamic> _redactHistory(Map<String, dynamic> result) {
   final copy = Map<String, dynamic>.of(result);
-  final url = Map<String, dynamic>.from(copy['url']);
+  final rawUrl = (copy['url'] ?? copy['final_url']) as Map;
+  final url = Map<String, dynamic>.from(rawUrl);
   final host = url['hostname'] as String;
   url['original'] =
       '${url['scheme']}://${host.contains(':') ? '[$host]' : host}/';
   copy['url'] = url;
+  if (copy['sandbox'] is Map) {
+    final sb = Map<String, dynamic>.from(copy['sandbox'] as Map);
+    sb.remove('screenshot_b64');
+    copy['sandbox'] = sb;
+  }
   final signals = copy['signals'];
   if (signals is List) {
     copy['signals'] = signals

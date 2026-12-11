@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import __version__
 from .combined_sources import CombinedSources
+from .community_db import community_engine, init_community_db
 from .config import Settings
 from .database import Base, cleanup, delete_events, engine_for, record_event
 from .model import UrlModel
@@ -24,6 +25,7 @@ from .schemas import CheckRequest, CheckResult, ThreatResult
 from .service import check_url
 from .threats import GoogleSafeBrowsing
 from .urls import UrlError
+from .v2_router import build_v2_router
 
 
 class RequestGuard:
@@ -36,16 +38,17 @@ class RequestGuard:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or (
-            scope["method"] == "GET" and scope["path"] in {"/health", "/ready"}
+            scope["method"] == "GET" and scope["path"] in {"/", "/health", "/ready", "/admin"}
         ):
             return await self.app(scope, receive, send)
+        max_body = 8 * 1024 * 1024 if scope["path"].startswith(("/v2/", "/admin")) else 16384
         body = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             body.extend(message.get("body", b""))
-            if len(body) > 16384:
+            if len(body) > max_body:
                 return await JSONResponse(
                     {"detail": "Dữ liệu gửi lên quá lớn."},
                     413,
@@ -90,6 +93,14 @@ class RequestGuard:
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
     engine = engine_for(settings.database_url)
+    comm_url = settings.community_database_url
+    if (
+        settings.database_url.startswith("sqlite:///")
+        and settings.database_url != "sqlite:///./lynveris.db"
+        and comm_url == "sqlite:///./lynveris_community.db"
+    ):
+        comm_url = settings.database_url
+    comm_engine = community_engine(comm_url)
     google = GoogleSafeBrowsing(settings.google_api_key)
     openphish = OpenPhishCommunity(settings.openphish_academic_use)
     sources = {
@@ -111,6 +122,7 @@ def create_app(settings: Settings | None = None):
     async def lifespan(app):
         if settings.database_url.startswith("sqlite") and settings.auto_create_dev_database:
             Base.metadata.create_all(engine)
+        await run_in_threadpool(init_community_db, comm_engine, settings.seed_demo_reports)
         if settings.retention_cleanup_enabled:
             await run_in_threadpool(cleanup, engine)
 
@@ -130,6 +142,7 @@ def create_app(settings: Settings | None = None):
                 await task
             except asyncio.CancelledError:
                 pass
+        comm_engine.dispose()
         engine.dispose()
 
     app = FastAPI(
@@ -142,13 +155,16 @@ def create_app(settings: Settings | None = None):
         redirect_slashes=False,
     )
     app.state.engine, app.state.source, app.state.model = engine, source, model
+    app.state.settings = settings
+    app.state.community_engine = comm_engine
     app.add_middleware(RequestGuard, limit=settings.rate_limit_per_minute)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "X-Deletion-Token"],
+        allow_headers=["Content-Type", "X-Deletion-Token", "X-Admin-Passcode"],
     )
+    app.include_router(build_v2_router())
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):

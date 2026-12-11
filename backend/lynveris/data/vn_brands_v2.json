@@ -1,0 +1,294 @@
+{
+  "version": "2026-12-04.1",
+  "purpose": "Vietnamese and global brand signatures for DOM content vs. registered domain impersonation detection and NAPAS VietQR bank BIN lookup.",
+  "brands": [
+    {
+      "name": "ĐH Công nghệ TP.HCM - HUTECH",
+      "tokens": ["hutech"],
+      "keywords": ["đại học công nghệ tp.hcm", "dai hoc cong nghe tp.hcm", "hutech university", "sinh viên hutech", "cổng thông tin đào tạo hutech", "daotao.hutech"],
+      "domains": ["hutech.edu.vn", "elearning.hutech.edu.vn"]
+    },
+    {
+      "name": "VNeID / Dịch vụ công Quốc gia",
+      "tokens": ["vneid", "dichvucong"],
+      "keywords": ["định danh điện tử vneid", "cổng dịch vụ công quốc gia", "bộ công an", "tài khoản định danh mức 2", "cập nhật cccd gắn chip"],
+      "domains": ["vneid.gov.vn", "dichvucong.gov.vn", "mps.gov.vn", "bocongan.gov.vn"]
+    },
+    {
+      "name": "Thuế Điện Tử / Tổng cục Thuế",
+      "tokens": ["etax", "thuedientu", "gdt"],
+      "keywords": ["thuế điện tử", "etax mobile", "tổng cục thuế", "hoàn thuế thu nhập cá nhân"],
+      "domains": ["gdt.gov.vn", "thuedientu.gdt.gov.vn"]
+    },
+    {
+      "name": "Bảo hiểm xã hội Việt Nam (VssID)",
+      "tokens": ["vssid", "baohiemxahoi"],
+      "keywords": ["bảo hiểm xã hội việt nam", "ứng dụng vssid", "cổng thông tin bhxh"],
+      "domains": ["baohiemxahoi.gov.vn", "dichvucong.baohiemxahoi.gov.vn"]
+    },
+    {
+      "name": "Vietcombank",
+      "tokens": ["vietcombank", "vcbdigibank"],
+      "keywords": ["vcb digibank", "ngân hàng tmcp ngoại thương việt nam", "vietcombank digibank"],
+      "domains": ["vietcombank.com.vn"]
+    },
+    {
+      "name": "BIDV",
+      "tokens": ["bidv", "smartbanking"],
+      "keywords": ["bidv smartbanking", "ngân hàng tmcp đầu tư và phát triển việt nam"],
+      "domains": ["bidv.com.vn", "smartbanking.bidv.com.vn"]
+    },
+    {
+      "name": "Techcombank",
+      "tokens": ["techcombank", "tcbs"],
+      "keywords": ["techcombank mobile", "ngân hàng tmcp kỹ thương việt nam"],
+      "domains": ["techcombank.com", "techcombank.com.vn", "tcbs.com.vn"]
+    },
+    {
+      "name": "MB Bank",
+      "tokens": ["mbbank"],
+      "keywords": ["ngân hàng quân đội", "app mbbank", "mb bank"],
+      "domains": ["mbbank.com.vn"]
+    },
+    {
+      "name": "VietinBank",
+      "tokens": ["vietinbank", "ipay"],
+      "keywords": ["vietinbank ipay", "ngân hàng tmcp công thương việt nam"],
+      "domains": ["vietinbank.vn"]
+    },
+    {
+      "name": "Agribank",
+      "tokens": ["agribank"],
+      "keywords": ["agribank plus", "agribank e-mobile banking", "ngân hàng nông nghiệp và phát triển nông thôn"],
+      "domains": ["agribank.com.vn"]
+    },
+    {
+      "name": "ACB",
+      "tokens": ["acb", "acbone"],
+      "keywords": ["acb one", "ngân hàng á châu"],
+      "domains": ["acb.com.vn", "online.acb.com.vn"]
+    },
+    {
+      "name": "VPBank",
+      "tokens": ["vpbank", "vpbankneo"],
+      "keywords": ["vpbank neo", "ngân hàng việt nam thịnh vượng"],
+      "domains": ["vpbank.com.vn", "neo.vpbank.com.vn"]
+    },
+    {
+      "name": "TPBank",
+      "tokens": ["tpbank"],
+      "keywords": ["tpbank mobile", "ngân hàng tiên phong"],
+      "domains": ["tpb.vn"]
+    },
+    {
+      "name": "Sacombank",
+      "tokens": ["sacombank", "sacombankpay"],
+      "keywords": ["sacombank pay", "ngân hàng sài gòn thương tín"],
+      "domains": ["sacombank.com.vn"]
+    },
+    {
+      "name": "VIB",
+      "tokens": ["myvib"],
+      "keywords": ["ngân hàng quốc tế vib", "myvib 2.0"],
+      "domains": ["vib.com.vn"]
+    },
+    {
+      "name": "MoMo",
+      "tokens": ["momo"],
+      "keywords": ["ví điện tử momo", "siêu ứng dụng momo"],
+      "domains": ["momo.vn"]
+    },
+    {
+      "name": "Zalo / ZaloPay",
+      "tokens": ["zalo", "zalopay"],
+      "keywords": ["đăng nhập zalo", "zalo web", "ví zalopay"],
+      "domains": ["zalo.me", "chat.zalo.me", "id.zalo.me", "zalopay.vn"]
+    },
+    {
+      "name": "Shopee",
+      "tokens": ["shopee"],
+      "keywords": ["shopee việt nam", "kênh người bán shopee", "cộng tác viên shopee"],
+      "domains": ["shopee.vn"]
+    },
+    {
+      "name": "TikTok / TikTok Shop",
+      "tokens": ["tiktok"],
+      "keywords": ["tiktok shop seller", "trung tâm nhà bán hàng tiktok"],
+      "domains": ["tiktok.com"]
+    },
+    {
+      "name": "Facebook / Meta",
+      "tokens": ["facebook", "fb"],
+      "keywords": ["đăng nhập facebook", "log in to facebook", "meta business suite"],
+      "domains": ["facebook.com", "fb.com", "messenger.com", "meta.com"]
+    },
+    {
+      "name": "Telegram",
+      "tokens": ["telegram"],
+      "keywords": ["telegram web", "sign in to telegram"],
+      "domains": ["telegram.org", "t.me", "web.telegram.org"]
+    },
+    {
+      "name": "Google",
+      "tokens": ["google", "gmail"],
+      "keywords": ["đăng nhập bằng google", "sign in - google accounts"],
+      "domains": ["google.com", "google.com.vn", "youtube.com", "gmail.com"]
+    },
+    {
+      "name": "Microsoft",
+      "tokens": ["microsoft", "outlook", "office365"],
+      "keywords": ["sign in to your microsoft account", "đăng nhập tài khoản microsoft"],
+      "domains": ["microsoft.com", "live.com", "office.com", "microsoftonline.com"]
+    },
+    {
+      "name": "Apple",
+      "tokens": ["apple", "icloud"],
+      "keywords": ["apple id", "sign in to icloud"],
+      "domains": ["apple.com", "icloud.com"]
+    },
+    {
+      "name": "Viettel / Viettel Post",
+      "tokens": ["viettel", "viettelpost"],
+      "keywords": ["viettel telecom", "viettel post", "my viettel", "đổi điểm viettel++"],
+      "domains": ["viettel.vn", "vietteltelecom.vn", "viettelpost.com.vn"]
+    },
+    {
+      "name": "VNPost / Bưu điện Việt Nam",
+      "tokens": ["vnpost"],
+      "keywords": ["bưu điện việt nam", "vietnam post"],
+      "domains": ["vnpost.vn"]
+    },
+    {
+      "name": "EVN - Điện lực Việt Nam",
+      "tokens": ["evn"],
+      "keywords": ["tập đoàn điện lực việt nam", "thanh toán tiền điện evn"],
+      "domains": ["evn.com.vn"]
+    },
+    {
+      "name": "Discord",
+      "tokens": ["discord"],
+      "keywords": ["discord - group chat", "open discord in your browser", "discord nitro"],
+      "domains": ["discord.com", "discord.gg", "discordapp.com"]
+    },
+    {
+      "name": "GitHub",
+      "tokens": ["github"],
+      "keywords": ["sign in to github", "github, inc."],
+      "domains": ["github.com", "github.io"]
+    },
+    {
+      "name": "YouTube",
+      "tokens": ["youtube"],
+      "keywords": ["youtube", "chia sẻ video"],
+      "domains": ["youtube.com", "youtu.be"]
+    },
+    {
+      "name": "Lazada Việt Nam",
+      "tokens": ["lazada"],
+      "keywords": ["lazada việt nam", "mua sắm trực tuyến lazada"],
+      "domains": ["lazada.vn"]
+    },
+    {
+      "name": "Tiki",
+      "tokens": ["tiki"],
+      "keywords": ["tiki.vn", "mua hàng online tiki"],
+      "domains": ["tiki.vn"]
+    },
+    {
+      "name": "VnExpress",
+      "tokens": ["vnexpress"],
+      "keywords": ["báo tiếng việt nhiều người xem nhất", "vnexpress"],
+      "domains": ["vnexpress.net"]
+    },
+    {
+      "name": "Báo Tuổi Trẻ",
+      "tokens": ["tuoitre"],
+      "keywords": ["báo tuổi trẻ", "tuổi trẻ online"],
+      "domains": ["tuoitre.vn"]
+    },
+    {
+      "name": "ĐH Quốc gia TP.HCM (VNU-HCM)",
+      "tokens": ["vnuhcm", "hcmut", "hcmus", "uit"],
+      "keywords": ["đại học quốc gia tp.hcm", "đại học bách khoa", "đại học công nghệ thông tin"],
+      "domains": ["vnuhcm.edu.vn", "hcmut.edu.vn", "hcmus.edu.vn", "uit.edu.vn", "uel.edu.vn"]
+    },
+    {
+      "name": "ĐH Kinh tế TP.HCM (UEH)",
+      "tokens": ["ueh"],
+      "keywords": ["đại học kinh tế tp. hồ chí minh"],
+      "domains": ["ueh.edu.vn"]
+    },
+    {
+      "name": "ĐH FPT",
+      "tokens": ["fptedu"],
+      "keywords": ["đại học fpt", "fpt university"],
+      "domains": ["fpt.edu.vn", "fpt.com", "fptshop.com.vn"]
+    },
+    {
+      "name": "PayPal",
+      "tokens": ["paypal"],
+      "keywords": ["log in to your paypal account", "paypal"],
+      "domains": ["paypal.com"]
+    },
+    {
+      "name": "Netflix",
+      "tokens": ["netflix"],
+      "keywords": ["netflix", "watch tv shows online"],
+      "domains": ["netflix.com"]
+    },
+    {
+      "name": "LinkedIn",
+      "tokens": ["linkedin"],
+      "keywords": ["linkedin login", "sign in | linkedin"],
+      "domains": ["linkedin.com"]
+    },
+    {
+      "name": "Cloudflare",
+      "tokens": ["cloudflare"],
+      "keywords": ["cloudflare"],
+      "domains": ["cloudflare.com"]
+    }
+  ],
+  "bank_bins": {
+    "970436": "Vietcombank",
+    "970418": "BIDV",
+    "970407": "Techcombank",
+    "970422": "MB Bank",
+    "970415": "VietinBank",
+    "970405": "Agribank",
+    "970416": "ACB",
+    "970432": "VPBank",
+    "970423": "TPBank",
+    "970403": "Sacombank",
+    "970441": "VIB",
+    "970437": "HDBank",
+    "970448": "OCB",
+    "970443": "SHB",
+    "970426": "MSB",
+    "970454": "BVBank (Bản Việt)",
+    "970431": "Eximbank",
+    "970429": "SCB",
+    "970449": "LPBank",
+    "970438": "BaoViet Bank",
+    "970452": "KienlongBank",
+    "970433": "VietBank",
+    "970428": "Nam A Bank",
+    "970406": "DongA Bank",
+    "970427": "VietABank",
+    "970419": "NCB",
+    "970424": "Shinhan Bank",
+    "970458": "UOB",
+    "970457": "Woori Bank",
+    "970440": "SeABank",
+    "970412": "PVcomBank",
+    "970425": "ABBank",
+    "970409": "Bac A Bank",
+    "970430": "PGBank",
+    "970400": "SaigonBank",
+    "971005": "Viettel Money",
+    "971011": "VNPT Money",
+    "963388": "Timo by BVBank",
+    "546034": "CAKE by VPBank",
+    "546035": "Ubank by VPBank"
+  }
+}

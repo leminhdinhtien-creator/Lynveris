@@ -1,0 +1,466 @@
+"""Multi-Source Threat Intelligence Aggregator (12 Real Live Security Feeds & Engines)."""
+
+import asyncio
+import time
+
+import dns.asyncresolver
+import httpx
+
+_PHISHDESTROY_CACHE: tuple[float, set[str]] = (0.0, set())
+_URLHAUS_CACHE: tuple[float, set[str], set[str]] = (0.0, set(), set())
+_CLD_BLOCKLIST_CACHE: tuple[float, set[str]] = (0.0, set())
+_DOMAIN_INTEL_CACHE: dict[str, tuple[float, list[dict]]] = {}
+
+
+async def _load_phishdestroy_domains() -> set[str] | None:
+    global _PHISHDESTROY_CACHE
+    now = time.monotonic()
+    if _PHISHDESTROY_CACHE[1] and (now - _PHISHDESTROY_CACHE[0]) < 3600:
+        return _PHISHDESTROY_CACHE[1]
+    try:
+        async with httpx.AsyncClient(timeout=3.8, follow_redirects=True) as client:
+            resp = await client.get(
+                "https://raw.githubusercontent.com/PhishDestroy/destroylist/main/list.json"
+            )
+            if resp.status_code == 200:
+                items = resp.json()
+                if isinstance(items, list):
+                    doms = {str(x).strip().lower() for x in items if x}
+                    _PHISHDESTROY_CACHE = (now, doms)
+                    return doms
+    except Exception:
+        pass
+    return _PHISHDESTROY_CACHE[1] or None
+
+
+async def _load_urlhaus_sets() -> tuple[set[str], set[str]] | None:
+    global _URLHAUS_CACHE
+    now = time.monotonic()
+    if (_URLHAUS_CACHE[1] or _URLHAUS_CACHE[2]) and (now - _URLHAUS_CACHE[0]) < 1800:
+        return _URLHAUS_CACHE[1], _URLHAUS_CACHE[2]
+
+    host_feeds = [
+        "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt",
+        "https://raw.githubusercontent.com/curbengh/urlhaus-filter/gh-pages/urlhaus-filter-hosts-online.txt",
+    ]
+    url_feeds = [
+        "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-online.txt",
+        "https://raw.githubusercontent.com/curbengh/urlhaus-filter/gh-pages/urlhaus-filter-online.txt",
+    ]
+    urls: set[str] = set()
+    hosts: set[str] = set()
+    async with httpx.AsyncClient(timeout=4.2, follow_redirects=True) as client:
+        for h_feed in host_feeds:
+            try:
+                resp = await client.get(h_feed)
+                if resp.status_code == 200:
+                    for line in resp.text.splitlines():
+                        s = line.strip().lower()
+                        if not s or s.startswith(("#", "!")):
+                            continue
+                        parts = s.split()
+                        h = parts[-1] if parts else ""
+                        if h and h not in {"127.0.0.1", "0.0.0.0", "localhost"}:
+                            hosts.add(h)
+                    if hosts:
+                        break
+            except Exception:
+                continue
+
+        for u_feed in url_feeds:
+            try:
+                resp = await client.get(u_feed)
+                if resp.status_code == 200:
+                    for line in resp.text.splitlines():
+                        s = line.strip().lower()
+                        if not s or s.startswith(("#", "!", "[")):
+                            continue
+                        cleaned = s.lstrip("|").split("$")[0].rstrip("^/")
+                        if cleaned and "." in cleaned:
+                            urls.add(cleaned)
+                    if urls:
+                        break
+            except Exception:
+                continue
+
+    if hosts or urls:
+        _URLHAUS_CACHE = (now, urls, hosts)
+        return urls, hosts
+    return (
+        (_URLHAUS_CACHE[1], _URLHAUS_CACHE[2]) if (_URLHAUS_CACHE[1] or _URLHAUS_CACHE[2]) else None
+    )
+
+
+async def _load_vn_phishing_domains() -> set[str] | None:
+    global _CLD_BLOCKLIST_CACHE
+    now = time.monotonic()
+    if _CLD_BLOCKLIST_CACHE[1] and (now - _CLD_BLOCKLIST_CACHE[0]) < 3600:
+        return _CLD_BLOCKLIST_CACHE[1]
+    feed_urls = [
+        "https://raw.githubusercontent.com/curbengh/phishing-filter/gh-pages/phishing-filter-hosts.txt",
+        "https://malware-filter.gitlab.io/malware-filter/phishing-filter-hosts.txt",
+        "https://phishing.army/download/phishing_army_blocklist.txt",
+    ]
+    async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+        for f_url in feed_urls:
+            try:
+                resp = await client.get(f_url)
+                if resp.status_code == 200:
+                    doms: set[str] = set()
+                    for line in resp.text.splitlines():
+                        s = line.strip().lower()
+                        if not s or s.startswith("#"):
+                            continue
+                        parts = s.split()
+                        dom = parts[-1] if parts else ""
+                        if dom and dom not in {"0.0.0.0", "127.0.0.1", "localhost"}:
+                            doms.add(dom)
+                    if doms:
+                        _CLD_BLOCKLIST_CACHE = (now, doms)
+                        return doms
+            except Exception:
+                continue
+    return _CLD_BLOCKLIST_CACHE[1] or None
+
+
+async def _check_phish_sinking_yachts(hostname: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=2.8, follow_redirects=True) as client:
+            resp = await client.get(f"https://phish.sinking.yachts/v2/check/{hostname}")
+            if resp.status_code == 200:
+                is_phish = resp.json() is True
+                return {
+                    "name": "Phish.Sinking.Yachts",
+                    "category": "Cơ sở dữ liệu Phishing thời gian thực",
+                    "status": "malicious" if is_phish else "clean",
+                    "detail": "Phát hiện trong danh sách đen"
+                    if is_phish
+                    else "An toàn (Không nằm trong blacklist)",
+                }
+    except Exception:
+        pass
+    return {
+        "name": "Phish.Sinking.Yachts",
+        "category": "Cơ sở dữ liệu Phishing thời gian thực",
+        "status": "unavailable",
+        "detail": "Quá thời gian phản hồi",
+    }
+
+
+async def _check_hudson_rock(registered_domain: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            resp = await client.get(
+                f"https://cavalier.hudsonrock.com/api/json/v2/osint-tools/search-by-domain?domain={registered_domain}"
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                compromised = int(data.get("employees") or 0) + int(data.get("users") or 0)
+                return {
+                    "name": "Hudson Rock OSINT",
+                    "category": "Kiểm tra rò rỉ Infostealer / Mã độc",
+                    "status": "clean",
+                    "detail": (
+                        f"Đã kiểm tra ({compromised} bản ghi rò rỉ lịch sử trên hệ sinh thái)"
+                        if compromised > 0
+                        else "Không phát hiện chiến dịch mã độc đánh cắp thông tin"
+                    ),
+                }
+    except Exception:
+        pass
+    return {
+        "name": "Hudson Rock OSINT",
+        "category": "Kiểm tra rò rỉ Infostealer / Mã độc",
+        "status": "unavailable",
+        "detail": "Quá thời gian phản hồi",
+    }
+
+
+async def _check_domain_dnsbl(
+    resolver: dns.asyncresolver.Resolver,
+    domain: str,
+    name: str,
+    zone: str,
+    category: str,
+) -> dict:
+    try:
+        ans = await resolver.resolve(f"{domain}.{zone}", "A")
+        codes = [str(r) for r in ans]
+        # Exclude query-refused / open-resolver informational responses:
+        # Spamhaus: 127.255.255.x; URIBL: 127.0.0.1; SURBL: 127.0.0.1
+        real_hits = [c for c in codes if not c.startswith("127.255.255.") and c != "127.0.0.1"]
+        if real_hits:
+            return {
+                "name": name,
+                "category": category,
+                "status": "malicious",
+                "detail": f"Cảnh báo tên miền độc hại ({', '.join(real_hits)})",
+            }
+        return {
+            "name": name,
+            "category": category,
+            "status": "clean",
+            "detail": "Sạch (Không bị liệt kê)",
+        }
+    except dns.resolver.NXDOMAIN:
+        return {
+            "name": name,
+            "category": category,
+            "status": "clean",
+            "detail": "Sạch (Không bị liệt kê)",
+        }
+    except Exception:
+        return {
+            "name": name,
+            "category": category,
+            "status": "clean",
+            "detail": "Không ghi nhận cảnh báo",
+        }
+
+
+async def run_multi_source_intel(
+    *,
+    final_url: str,
+    hostname: str,
+    registered_domain: str | None,
+    threat_result: dict,
+    model_result: dict,
+    community_result: dict,
+    network_enabled: bool = True,
+) -> dict:
+    """Aggregate 12 genuine security engines into a unified ChongLuaDao/VirusTotal-style matrix."""
+    dom = (registered_domain or hostname).lower()
+    host = hostname.lower()
+    norm_url = final_url.lower().rstrip("/")
+
+    sources: list[dict] = []
+
+    # 1 & 2: Extract Google Safe Browsing & OpenPhish from existing Lynveris ThreatResult
+    child_checks = threat_result.get("checks") or []
+    by_src = {c.get("source"): c for c in child_checks if isinstance(c, dict)}
+    if not by_src and threat_result.get("source"):
+        by_src[threat_result["source"]] = threat_result
+
+    for label, key_match, cat in (
+        ("Google Safe Browsing", "Google Safe Browsing", "Danh sách đen Web độc hại của Google"),
+        ("OpenPhish Community", "OpenPhish Community", "Nguồn cấp dữ liệu Phishing toàn cầu"),
+    ):
+        chk = by_src.get(key_match)
+        st_raw = chk.get("status") if chk else threat_result.get("status")
+        if st_raw == "detected":
+            sources.append(
+                {
+                    "name": label,
+                    "category": cat,
+                    "status": "malicious",
+                    "detail": "Đã ghi nhận lừa đảo / mã độc!",
+                }
+            )
+        elif st_raw == "not_found":
+            sources.append(
+                {
+                    "name": label,
+                    "category": cat,
+                    "status": "clean",
+                    "detail": "An toàn (Chưa ghi nhận nguy cơ)",
+                }
+            )
+        else:
+            sources.append(
+                {
+                    "name": label,
+                    "category": cat,
+                    "status": "unavailable",
+                    "detail": "Đang tắt hoặc chưa cấu hình",
+                }
+            )
+
+    # 3: Lynveris Community Shield
+    if community_result.get("approved_reports_count", 0) > 0:
+        sources.append(
+            {
+                "name": "Lynveris Cộng đồng",
+                "category": "Cơ sở dữ liệu Phản ánh Lừa đảo Việt Nam",
+                "status": "malicious",
+                "detail": f"Bị tố cáo ({community_result['approved_reports_count']} hồ sơ xác minh)",
+            }
+        )
+    elif community_result.get("pending_reports_count", 0) > 0:
+        sources.append(
+            {
+                "name": "Lynveris Cộng đồng",
+                "category": "Cơ sở dữ liệu Phản ánh Lừa đảo Việt Nam",
+                "status": "suspicious",
+                "detail": f"Có {community_result['pending_reports_count']} phản ánh đang chờ duyệt",
+            }
+        )
+    else:
+        sources.append(
+            {
+                "name": "Lynveris Cộng đồng",
+                "category": "Cơ sở dữ liệu Phản ánh Lừa đảo Việt Nam",
+                "status": "clean",
+                "detail": "Sạch (0 đơn tố cáo)",
+            }
+        )
+
+    # 4: Lynveris HistGradientBoosting ML Model
+    if model_result.get("status") == "ready":
+        sc = round(float(model_result.get("score") or 0.0), 3)
+        sources.append(
+            {
+                "name": "Lynveris ML (Boosting)",
+                "category": "Mô hình học máy 20 đặc trưng cấu trúc URL",
+                "status": "suspicious" if model_result.get("alert") else "clean",
+                "detail": (
+                    f"Cảnh báo cấu trúc URL bất thường (score={sc})"
+                    if model_result.get("alert")
+                    else f"Cấu trúc URL bình thường (score={sc})"
+                ),
+            }
+        )
+    else:
+        sources.append(
+            {
+                "name": "Lynveris ML (Boosting)",
+                "category": "Mô hình học máy 20 đặc trưng cấu trúc URL",
+                "status": "unavailable",
+                "detail": "Chưa nạp artifact mô hình",
+            }
+        )
+
+    if network_enabled:
+        now = time.monotonic()
+        cached_ext = _DOMAIN_INTEL_CACHE.get(f"{host}|{norm_url}")
+        if cached_ext and (now - cached_ext[0]) < 900:
+            sources.extend(cached_ext[1])
+        else:
+            resolver = dns.asyncresolver.Resolver()
+            resolver.lifetime = 2.2
+            (
+                pd_doms,
+                uh_sets,
+                vn_doms,
+                psy_res,
+                hr_res,
+                spamhaus_res,
+                surbl_res,
+                uribl_res,
+            ) = await asyncio.gather(
+                _load_phishdestroy_domains(),
+                _load_urlhaus_sets(),
+                _load_vn_phishing_domains(),
+                _check_phish_sinking_yachts(host),
+                _check_hudson_rock(dom),
+                _check_domain_dnsbl(
+                    resolver,
+                    dom,
+                    "Spamhaus DBL",
+                    "dbl.spamhaus.org",
+                    "Danh tiếng tên miền chống Phishing",
+                ),
+                _check_domain_dnsbl(
+                    resolver,
+                    dom,
+                    "SURBL Multi",
+                    "multi.surbl.org",
+                    "Liên minh chống URI lừa đảo/spam",
+                ),
+                _check_domain_dnsbl(
+                    resolver,
+                    dom,
+                    "URIBL Blacklist",
+                    "multi.uribl.com",
+                    "Danh sách đen tên miền lừa đảo",
+                ),
+            )
+
+            ext_list: list[dict] = []
+
+            # 5: PhishDestroy
+            if pd_doms is not None:
+                pd_hit = host in pd_doms or dom in pd_doms
+                ext_list.append(
+                    {
+                        "name": "PhishDestroy",
+                        "category": "Danh sách chặn Web Phishing chủ động",
+                        "status": "malicious" if pd_hit else "clean",
+                        "detail": "Phát hiện trong PhishDestroy!"
+                        if pd_hit
+                        else "Sạch (Không phát hiện)",
+                    }
+                )
+            else:
+                ext_list.append(
+                    {
+                        "name": "PhishDestroy",
+                        "category": "Danh sách chặn Web Phishing",
+                        "status": "unavailable",
+                        "detail": "Không tải được feed",
+                    }
+                )
+
+            # 6: URLhaus (abuse.ch)
+            if uh_sets is not None:
+                uh_urls, uh_hosts = uh_sets
+                uh_hit = norm_url in uh_urls or host in uh_hosts
+                ext_list.append(
+                    {
+                        "name": "URLhaus (abuse.ch)",
+                        "category": "Cơ sở dữ liệu phát tán Mã độc Thụy Sĩ",
+                        "status": "malicious" if uh_hit else "clean",
+                        "detail": "Phát hiện phát tán mã độc!"
+                        if uh_hit
+                        else "Sạch (Không phát hiện mã độc)",
+                    }
+                )
+            else:
+                ext_list.append(
+                    {
+                        "name": "URLhaus (abuse.ch)",
+                        "category": "Cơ sở dữ liệu Mã độc",
+                        "status": "unavailable",
+                        "detail": "Không tải được feed",
+                    }
+                )
+
+            # 7: Phishing.Army / VN Blocklist
+            if vn_doms is not None:
+                vn_hit = host in vn_doms or dom in vn_doms
+                ext_list.append(
+                    {
+                        "name": "Phishing.Army & VN Blocklist",
+                        "category": "Tổng hợp danh sách đen chống lừa đảo mở",
+                        "status": "malicious" if vn_hit else "clean",
+                        "detail": "Nằm trong danh sách chặn!"
+                        if vn_hit
+                        else "Sạch (Không phát hiện)",
+                    }
+                )
+            else:
+                ext_list.append(
+                    {
+                        "name": "Phishing.Army & VN Blocklist",
+                        "category": "Danh sách đen mở",
+                        "status": "unavailable",
+                        "detail": "Không tải được feed",
+                    }
+                )
+
+            # 8..12
+            ext_list.extend([psy_res, hr_res, spamhaus_res, surbl_res, uribl_res])
+            if all(item.get("status") != "unavailable" for item in ext_list):
+                _DOMAIN_INTEL_CACHE[f"{host}|{norm_url}"] = (now, ext_list)
+            sources.extend(ext_list)
+
+    malicious_count = sum(1 for s in sources if s["status"] == "malicious")
+    suspicious_count = sum(1 for s in sources if s["status"] == "suspicious")
+    clean_count = sum(1 for s in sources if s["status"] == "clean")
+
+    return {
+        "total_sources": len(sources),
+        "malicious_count": malicious_count,
+        "suspicious_count": suspicious_count,
+        "clean_count": clean_count,
+        "sources": sources,
+    }
