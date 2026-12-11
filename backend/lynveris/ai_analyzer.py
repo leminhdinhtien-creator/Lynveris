@@ -6,8 +6,16 @@ import ipaddress
 import json
 import re
 
+from .brand_registry import (
+    free_hosting_suffix,
+    is_trusted_host,
+    lure_token_in_host,
+    lure_token_in_text,
+    match_brand,
+)
 from .community_db import lookup_entity
 from .qr_scanner import BANK_BINS, decode_qr_codes_from_bytes, sanitize_and_compress_image
+from .scoring import verdict_for_score
 
 
 def _extract_gemini_bytes(data_uri: str | None) -> tuple[bytes, str] | None:
@@ -155,7 +163,24 @@ async def synthesize_deep_url_verdict(
         reasons.append({"level": level, "title": title, "detail": detail, "layer": layer})
 
     dom = sandbox.get("dom") or {}
+    sandbox_opened = sandbox.get("status") == "captured" and bool(dom)
+    final_info = final_url_info or initial_url_info
+    final_host = (final_info.get("hostname") or "").strip().lower()
+    signal_codes = {s.get("code") for s in url_signals}
+
+    # Identity comes from the domain registry, so it no longer depends on the sandbox having
+    # opened the page. A link that only forwards somewhere else (google.com/url?q=..., a
+    # parameter holding another address) is not verified until the sandbox saw the real target.
+    platform = match_brand(final_host)
     verified_brand = dom.get("verified_official_brand")
+    if (
+        not verified_brand
+        and platform
+        and not platform.user_content
+        and (sandbox_opened or "embedded_destination" not in signal_codes)
+    ):
+        verified_brand = platform.as_verified()
+    hosted_platform = platform if (platform and platform.user_content) else None
     impersonated = dom.get("impersonated_brands") or []
     canary = sandbox.get("canary_probe") or {}
     cloaking = sandbox.get("cloaking") or {}
@@ -266,16 +291,58 @@ async def synthesize_deep_url_verdict(
         )
 
     # 3. Zero-day Brand Impersonation & Sensitive DOM Forms!
+    harvests_data = bool(
+        dom.get("has_password_field")
+        or dom.get("has_otp_field")
+        or dom.get("has_card_or_id_field")
+        or dom.get("has_apk_download")
+        or dom.get("cross_origin_form_hosts")
+        or dom.get("telegram_bot_exfiltration")
+    )
+    host_lure = lure_token_in_host(final_host)
     if impersonated and not verified_brand:
         top_imp = impersonated[0]
-        score = max(score + 55, 84)
+        if harvests_data or host_lure or dom.get("urgency_phrases"):
+            score = max(score + 55, 84)
+            add_reason(
+                "danger",
+                f"Phát hiện dấu hiệu GIẢ MẠO giao diện/nội dung: {top_imp['name']}",
+                f"Nội dung trang đích chứa nhận diện của '{top_imp['name']}' ('{top_imp['matched_evidence']}'), "
+                f"nhưng tên miền thực tế lại là '{top_imp['actual_domain']}' "
+                f"(không thuộc miền chính thức {', '.join(top_imp['official_domains'])}) "
+                "và trang có biểu mẫu thu thập thông tin hoặc lời hối thúc.",
+                "dom_brand",
+            )
+        else:
+            score += 12
+            add_reason(
+                "warning",
+                f"Trang nhắc tới {top_imp['name']} nhưng không thuộc tên miền chính thức",
+                f"Tên miền thực tế là '{top_imp['actual_domain']}', không thuộc "
+                f"{', '.join(top_imp['official_domains'][:3])}. Trang chưa yêu cầu nhập thông tin; "
+                "có thể là bài viết hoặc cửa hàng nhắc tên tổ chức này.",
+                "dom_brand",
+            )
+
+    if hosted_platform and not verified_brand:
+        score += 14 if harvests_data else 8
         add_reason(
-            "danger",
-            f"Phát hiện dấu hiệu GIẢ MẠO giao diện/nội dung: {top_imp['name']}",
-            f"Nội dung trang đích chứa nhận diện của '{top_imp['name']}' ('{top_imp['matched_evidence']}'), "
-            f"nhưng tên miền thực tế lại là '{top_imp['actual_domain']}' "
-            f"(không thuộc miền chính thức {', '.join(top_imp['official_domains'])}).",
-            "dom_brand",
+            "warning",
+            f"Trang do người dùng tự tạo trên nền tảng {hosted_platform.name}",
+            f"Tên miền {final_host} đúng là của {hosted_platform.name}, nhưng ai cũng đăng được biểu mẫu, "
+            "trang hoặc kênh tại đây. Điều này không chứng minh người gửi là tổ chức chính thức.",
+            "brand",
+        )
+
+    free_host = free_hosting_suffix(final_host)
+    if free_host and not verified_brand:
+        score += 18 if harvests_data else 10
+        add_reason(
+            "warning",
+            f"Trang dựng trên dịch vụ tạo web miễn phí ({free_host})",
+            "Ai cũng có thể tạo trang tại đây trong vài phút mà không cần xác minh danh tính; "
+            "đây là nơi các bộ kit lừa đảo thường được đặt.",
+            "infra",
         )
 
     if dom.get("telegram_bot_exfiltration"):
@@ -319,16 +386,28 @@ async def synthesize_deep_url_verdict(
             )
         except ValueError:
             pass
-        lure_m = re.search(
-            r"(?:^|[^a-z0-9])(vcb|vietcombank|bidv|techcombank|mbbank|agribank|vpbank|acb|sacombank|tpbank|vib|shb|momo|zalopay|vneid|dichvucong|otp|xac[-_]?minh|khoa[-_]?tai[-_]?khoan)(?:[^a-z0-9]|$)",
-            raw_url_pair.lower(),
+        initial_host = (initial_url_info.get("hostname") or "").strip().lower()
+        lure_host_token = host_lure or lure_token_in_host(initial_host)
+        path_text = " ".join(
+            f"{info.get('original', '')}".split("://", 1)[-1].partition("/")[2]
+            for info in (initial_url_info, final_url_info or initial_url_info)
         )
-        if lure_m:
+        lure_path_token = None if lure_host_token else lure_token_in_text(path_text)
+        if lure_host_token:
             score = max(score + 28, 74)
             add_reason(
                 "danger",
-                f"Đường dẫn chứa từ khóa mạo danh Ngân hàng / Định danh / OTP ('{lure_m.group(1)}') trên máy chủ lạ",
-                "Kẻ gian chèn tên ngân hàng hoặc chữ 'otp', 'vneid', 'xac-minh' vào đường dẫn lạ để đánh lừa người nhận tin nhắn.",
+                f"Tên miền chứa từ khóa mạo danh Ngân hàng / Định danh / OTP ('{lure_host_token}')",
+                "Tên miền này không thuộc tổ chức nào trong danh mục chính thức. Kẻ gian ghép tên ngân hàng "
+                "hoặc chữ 'otp', 'vneid', 'xac-minh' vào tên miền lạ để đánh lừa người nhận tin nhắn.",
+                "lexical",
+            )
+        elif lure_path_token and not is_trusted_host(final_host):
+            score += 10
+            add_reason(
+                "warning",
+                f"Đường dẫn nhắc tới '{lure_path_token}' trên tên miền chưa xác minh",
+                "Tên ngân hàng hay chữ 'otp' trong phần đường dẫn không chứng minh trang thuộc tổ chức đó.",
                 "lexical",
             )
 
@@ -440,8 +519,8 @@ async def synthesize_deep_url_verdict(
             "ml_model",
         )
 
-    clean_src_count = int((multi_intel or {}).get("clean_count") or 0)
-    total_src_count = int((multi_intel or {}).get("total_sources") or 0)
+    external_clean = int((multi_intel or {}).get("external_clean_count") or 0)
+    external_checked = int((multi_intel or {}).get("external_checked_count") or 0)
 
     if (
         verified_brand
@@ -454,7 +533,9 @@ async def synthesize_deep_url_verdict(
     elif (
         not mal_sources
         and comm_hit.get("approved_reports_count", 0) == 0
-        and clean_src_count >= 7
+        and external_clean >= 6
+        and not hosted_platform
+        and not free_host
         and tls_info.get("valid") is True
         and (age_days or 0) >= 365
         and not impersonated
@@ -512,28 +593,30 @@ async def synthesize_deep_url_verdict(
         except Exception:
             ai_mode = "local_expert_fallback"
 
-    if score >= 70:
-        verdict = "high"
-        verdict_title = "Nguy cơ lừa đảo cao"
-    elif score >= 38:
-        verdict = "caution"
-        verdict_title = "Cần thận trọng xác minh"
-    elif sandbox.get("status") == "unreachable" and score < 38:
-        verdict = "insufficient"
-        verdict_title = "Trang đích không phản hồi"
-    else:
-        verdict = "no_signs"
-        if verified_brand:
-            verdict_title = f"Đã xác thực cổng chính thức: {verified_brand['name']}"
-        elif clean_src_count >= 6:
-            verdict_title = f"An toàn ({clean_src_count}/{total_src_count} nguồn xác nhận sạch)"
-        else:
-            verdict_title = "Chưa phát hiện dấu hiệu giả mạo"
+    verdict, verdict_title = verdict_for_score(score)
+    if verdict == "no_signs":
+        if sandbox.get("status") == "unreachable" and not verified_brand:
+            verdict = "insufficient"
+            verdict_title = "Trang đích không phản hồi"
+        elif verified_brand:
+            verdict_title = f"Tên miền chính thức của {verified_brand['name']}"
+        elif external_checked:
+            verdict_title = (
+                f"Chưa phát hiện dấu hiệu lừa đảo ({external_clean}/{external_checked} nguồn "
+                "bên ngoài chưa ghi nhận)"
+            )
 
     if not ai_explanation:
         final_host = (final_url_info or initial_url_info).get("hostname", "")
         page_title = dom.get("title") or "Không có tiêu đề"
-        if verified_brand:
+        if verified_brand and not sandbox_opened:
+            ai_headline = f"Tên miền thuộc {verified_brand['name']}."
+            ai_explanation = (
+                f"'{final_host}' nằm trong danh mục tên miền chính thức của {verified_brand['name']} "
+                f"({verified_brand['matched_domain']}). Sandbox chưa mở trang nên Lynveris chưa xem nội dung; "
+                "hãy chắc chắn địa chỉ trên trình duyệt đúng từng ký tự trước khi đăng nhập."
+            )
+        elif verified_brand:
             ai_headline = f"Đích đến hợp lệ thuộc {verified_brand['name']}."
             ai_explanation = (
                 f"Hệ thống đã mở link trong Sandbox an toàn và xác nhận trang cuối cùng thuộc tên miền chính thức "
@@ -554,20 +637,32 @@ async def synthesize_deep_url_verdict(
         elif verdict == "caution":
             ai_headline = "Trang web có một số đặc điểm kỹ thuật cần kiểm chứng thêm."
             ai_explanation = (
-                f"Trang đích thực tế nằm tại '{final_host}' (Tiêu đề: '{page_title}'). "
-                "Dù chưa nằm trong danh sách đen, bạn hãy xem kỹ ảnh chụp màn hình trang web bên dưới và đối chiếu tên miền trước khi nhập thông tin cá nhân."
+                f"Trang đích thực tế nằm tại '{final_host}'"
+                + (f" (Tiêu đề: '{page_title}')" if sandbox_opened else "")
+                + ". Dù chưa nằm trong danh sách đen, hãy đối chiếu kỹ tên miền"
+                + (" và ảnh chụp trang bên dưới" if sandbox_opened else "")
+                + " trước khi nhập thông tin cá nhân."
             )
-        else:
+        elif sandbox_opened:
             ai_headline = "Chưa ghi nhận hành vi thu thập dữ liệu hay giả mạo thương hiệu."
             ai_explanation = (
                 f"Sandbox đã truy cập '{final_host}' (Tiêu đề: '{page_title}'), không phát hiện kịch bản giả mạo thương hiệu, "
                 "tệp cài đặt .apk độc hại hay cảnh báo từ cộng đồng."
+            )
+        else:
+            ai_headline = "Chưa phát hiện dấu hiệu lừa đảo trong địa chỉ link."
+            ai_explanation = (
+                f"Lynveris đã phân tích địa chỉ '{final_host}' (cấu trúc URL, mô hình học máy, nguồn đã bật) "
+                "nhưng chưa mở trang. Bật Sandbox để xem trang đích, chuyển hướng và biểu mẫu thu thập thông tin."
             )
 
     risk_score_10 = max(1, min(10, round(score / 10)))
     ai_bullets = _build_forensic_ai_bullets(
         verdict=verdict,
         score=score,
+        verified_brand=verified_brand,
+        hosted_platform=hosted_platform.name if hosted_platform else None,
+        sandbox_opened=sandbox_opened,
         final_url_info=final_url_info or initial_url_info,
         sandbox=sandbox,
         tls_info=tls_info,
@@ -588,6 +683,8 @@ async def synthesize_deep_url_verdict(
         "ai_bullets": ai_bullets,
         "ai_tactics": ai_tactics,
         "reasons": reasons,
+        "verified_brand": verified_brand,
+        "hosted_platform": hosted_platform.name if hosted_platform else None,
     }
 
 
@@ -597,6 +694,9 @@ def _build_forensic_ai_bullets(
     score: int,
     final_url_info: dict,
     sandbox: dict,
+    verified_brand: dict | None = None,
+    hosted_platform: str | None = None,
+    sandbox_opened: bool = True,
     tls_info: dict,
     domain_info: dict,
     multi_intel: dict | None,
@@ -606,7 +706,7 @@ def _build_forensic_ai_bullets(
     """Generate 6 detailed, ChongLuaDao-surpassing forensic AI analysis bullets in clear Vietnamese."""
     dom = sandbox.get("dom") or {}
     contacts = dom.get("contacts") or {}
-    verified = dom.get("verified_official_brand")
+    verified = verified_brand or dom.get("verified_official_brand")
     impersonated = dom.get("impersonated_brands") or []
     canary = sandbox.get("canary_probe") or {}
     cloaking = sandbox.get("cloaking") or {}
@@ -619,7 +719,17 @@ def _build_forensic_ai_bullets(
     bullets: list[str] = []
 
     # Bullet 1: Website identity, purpose & redirect resolution
-    if verified:
+    if verified and not sandbox_opened:
+        b1 = (
+            f"Tên miền {final_host} nằm trong danh mục tên miền chính thức của {verified['name']} "
+            f"({verified['matched_domain']}); Sandbox chưa mở trang nên chưa xem nội dung."
+        )
+    elif hosted_platform and not verified:
+        b1 = (
+            f"Trang {final_host} thuộc nền tảng {hosted_platform}, nơi ai cũng đăng được nội dung; "
+            "tên miền thật không chứng minh người tạo trang là tổ chức chính thức."
+        )
+    elif verified:
         b1 = (
             f"Trang {final_host} được xác thực là cổng thông tin chính thức của {verified['name']}"
             + (f' (tiêu đề: "{title[:95]}")' if title else "")
@@ -705,7 +815,11 @@ def _build_forensic_ai_bullets(
     if has_policy:
         trust_parts.append("có mục Chính sách bảo mật / Điều khoản minh bạch")
 
-    if trust_parts:
+    if not sandbox_opened:
+        bullets.append(
+            "Chưa kiểm tra thông tin pháp nhân (Mã số thuế, email, hotline) vì Sandbox chưa mở trang đích."
+        )
+    elif trust_parts:
         bullets.append(
             "Trang công khai thông tin định danh & liên hệ gồm: "
             + ", ".join(trust_parts)
@@ -719,31 +833,47 @@ def _build_forensic_ai_bullets(
 
     # Bullet 4: SSL/TLS X.509 & 12-Source Threat Intelligence Matrix
     tls_detail = tls_info.get("detail") or "Chưa xác định chứng chỉ SSL"
-    total_src = int((multi_intel or {}).get("total_sources") or 12)
-    clean_src = int((multi_intel or {}).get("clean_count") or 0)
+    total_src = int((multi_intel or {}).get("external_checked_count") or 0)
+    clean_src = int((multi_intel or {}).get("external_clean_count") or 0)
     mal_src = int((multi_intel or {}).get("malicious_count") or 0)
+    skipped_src = int((multi_intel or {}).get("unavailable_count") or 0)
     comm_cnt = int(comm_hit.get("approved_reports_count") or 0)
     if mal_src > 0 or comm_cnt > 0:
         bullets.append(
             f"ĐỐI CHIẾU ĐA NGUỒN PHÁT HIỆN NGUY HIỂM: Có {mal_src}/{total_src} nguồn tình báo an ninh mạng "
             f"và {comm_cnt} hồ sơ cộng đồng xác nhận độc hại ({tls_detail})."
         )
+    elif total_src:
+        bullets.append(
+            f"Đã đối chiếu {total_src} nguồn tình báo bên ngoài: {clean_src}/{total_src} nguồn chưa ghi nhận cảnh báo"
+            + (f", {skipped_src} nguồn không kiểm tra được hoặc đang tắt" if skipped_src else "")
+            + f". Chưa ghi nhận không đồng nghĩa an toàn tuyệt đối; chứng chỉ bảo mật: {tls_detail}"
+        )
     else:
         bullets.append(
-            f"Đối chiếu thời gian thực trên {total_src} nguồn an ninh quốc tế (Google Safe Browsing, OpenPhish, PhishDestroy, "
-            f"URLhaus, Spamhaus DBL...) ghi nhận {clean_src}/{total_src} nguồn sạch, 0 cảnh báo đen; chứng chỉ bảo mật: {tls_detail}"
+            "Chưa tra nguồn tình báo bên ngoài (tùy chọn tra nguồn đang tắt hoặc nguồn không phản hồi); "
+            f"chứng chỉ bảo mật: {tls_detail}"
         )
 
     # Bullet 5: Proactive Sandbox Behavioral Forensics (Anti-Cloaking + Forms + Active Canary Probe)
     behav_parts: list[str] = []
-    if cloaking.get("detected"):
+    if not sandbox_opened:
+        behav_parts.append(
+            "chưa chạy vì Sandbox đang tắt hoặc không mở được trang, nên chưa kiểm tra biểu mẫu, "
+            "tệp .APK hay hành vi đánh tráo giao diện"
+        )
+    if not sandbox_opened:
+        pass
+    elif cloaking.get("detected"):
         behav_parts.append("PHÁT HIỆN ĐÁNH TRÁO GIAO DIỆN (Cloaking) giữa Máy tính và Điện thoại")
     else:
         behav_parts.append(
             "giao diện Máy tính và Điện thoại đồng nhất (không có hành vi ẩn mình Cloaking)"
         )
 
-    if canary.get("executed"):
+    if not sandbox_opened:
+        pass
+    elif canary.get("executed"):
         behav_parts.append(canary.get("detail") or "đã kiểm thử bơm tài khoản chim mồi Canary")
     elif dom.get("has_otp_field") or dom.get("has_apk_download"):
         behav_parts.append("phát hiện yêu cầu mã OTP hoặc tải tệp .APK rủi ro cao")
@@ -769,7 +899,7 @@ def _build_forensic_ai_bullets(
         )
     else:
         bullets.append(
-            "Khuyến nghị hành động: Trang web có các chỉ số kỹ thuật an toàn. Khi thao tác, vẫn nên giữ thói quen kiểm tra đúng địa chỉ tên miền trên thanh trình duyệt."
+            "Khuyến nghị hành động: Chưa thấy dấu hiệu lừa đảo. Khi thao tác, vẫn nên giữ thói quen kiểm tra đúng địa chỉ tên miền trên thanh trình duyệt."
         )
 
     return bullets

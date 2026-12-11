@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-const appVersion = '1.2.2';
+const appVersion = '2.0.0';
 const localRelease = bool.fromEnvironment('LYNVERIS_LOCAL_RELEASE');
 const pilotWeb = kIsWeb && bool.fromEnvironment('LYNVERIS_PILOT_WEB');
 const liveDemoWeb = pilotWeb && bool.fromEnvironment('LYNVERIS_LIVE_DEMO_WEB');

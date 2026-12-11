@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import io
-import json
 import re
 import secrets
 import socket
@@ -17,12 +16,15 @@ import httpx
 from bs4 import BeautifulSoup
 from PIL import Image
 
+from .brand_registry import BRANDS as BRANDS_V2
+from .brand_registry import (
+    is_public_sector_host,
+    is_trusted_host,
+    match_brand,
+    official_brand_for_host,
+)
 from .infra_inspector import SsrfBlockedError, is_public_ip, resolve_public_ips
 from .urls import UrlError, parse_url
-
-BRANDS_V2 = json.loads(
-    (Path(__file__).with_name("data") / "vn_brands_v2.json").read_text(encoding="utf-8")
-)["brands"]
 
 CHROME_PATHS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -75,11 +77,6 @@ def read_only_browser_route():
         return route.continue_()
 
     return guard
-
-
-def _is_official_brand_domain(hostname: str, brand: dict) -> bool:
-    host = hostname.lower().rstrip(".")
-    return any(host == dom or host.endswith("." + dom) for dom in brand["domains"])
 
 
 def analyze_dom_and_brands(html: str, final_url: str) -> dict:
@@ -218,20 +215,19 @@ def analyze_dom_and_brands(html: str, final_url: str) -> dict:
     prominent_text = " | ".join([title, og_site, *headings[:3]]).lower()
     full_text_lower = f"{prominent_text} | {meta_desc.lower()} | {visible_snippet[:500].lower()}"
 
-    verified_brand: dict | None = None
+    # Same registry as the URL-only path, so a domain is judged identically with or without
+    # the sandbox. User-content platforms (docs.google.com, facebook.com pages...) are never
+    # "verified": the platform is real but the page author is unknown.
+    verified_brand: dict | None = official_brand_for_host(final_host)
+    platform = match_brand(final_host)
     impersonated_brands: list[dict] = []
 
-    for brand in BRANDS_V2:
-        if _is_official_brand_domain(final_host, brand):
-            verified_brand = {
-                "name": brand["name"],
-                "official_domains": brand["domains"],
-                "matched_domain": final_reg,
-            }
-            break
-
-    if not verified_brand:
+    # Public-sector hosts (.gov.vn/.edu.vn) legitimately mention national services, so naming
+    # them is not impersonation there; compromised public sites are left to threat intel.
+    if not verified_brand and not is_public_sector_host(final_host):
         for brand in BRANDS_V2:
+            if platform and brand["name"] == platform.name:
+                continue  # a Google Form saying "Google" is not impersonating Google
             matched_kw = None
             for kw in brand.get("keywords", []):
                 if kw.lower() in full_text_lower:
@@ -342,10 +338,7 @@ AUTH_ERROR_PATTERNS = re.compile(
 
 
 def _is_trusted_or_official_host(hostname: str) -> bool:
-    host = hostname.lower().rstrip(".")
-    if host.endswith((".gov.vn", ".edu.vn", ".ac.vn", ".chinhphu.vn")):
-        return True
-    return any(_is_official_brand_domain(host, b) for b in BRANDS_V2)
+    return is_trusted_host(hostname)
 
 
 def evaluate_canary_reaction(

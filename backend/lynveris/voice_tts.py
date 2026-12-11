@@ -53,10 +53,12 @@ def build_natural_url_voice_warning(
     sandbox: dict,
     community: dict,
     multi_intel: dict | None,
+    verified_brand: dict | None = None,
+    hosted_platform: str | None = None,
 ) -> str:
     """Create a warm, crystal-clear spoken Vietnamese message without reading ugly URL strings."""
     dom = (sandbox or {}).get("dom") or {}
-    verified = dom.get("verified_official_brand")
+    verified = verified_brand or dom.get("verified_official_brand")
     impersonated = dom.get("impersonated_brands") or []
     canary = (sandbox or {}).get("canary_probe") or {}
     cloaking = (sandbox or {}).get("cloaking") or {}
@@ -95,18 +97,25 @@ def build_natural_url_voice_warning(
     if verdict == "caution":
         return (
             f"Xin hãy thận trọng! Trang web này có điểm rủi ro {risk_score} trên 100 và chưa được xác thực chính chủ. "
-            "Bạn hãy xem kỹ ảnh ghi hình trang web bên dưới, không vội nhập mật khẩu hay chuyển khoản trước khi gọi điện hỏi người thân."
+            "Bạn không vội nhập mật khẩu hay chuyển khoản, hãy gọi điện hỏi người thân trước."
         )
 
     if verified:
         brand_spoken = sanitize_spoken_vietnamese(verified.get("name", "tổ chức chính thức"))
         return (
-            f"Kết quả kiểm tra an toàn. Đây là cổng thông tin chính thức đã xác thực của {brand_spoken}. "
-            "Bạn và gia đình có thể yên tâm truy cập."
+            f"Tên miền này thuộc danh mục chính thức của {brand_spoken}. "
+            "Khi đăng nhập, bạn vẫn nhìn kỹ địa chỉ trên trình duyệt cho đúng."
+        )
+
+    if hosted_platform:
+        platform_spoken = sanitize_spoken_vietnamese(hosted_platform)
+        return (
+            f"Trang này do người dùng tự tạo trên {platform_spoken}, không phải trang chính thức của tổ chức nào. "
+            "Bạn không nhập mật khẩu hay mã xác nhận vào đây."
         )
 
     return (
-        "Kết quả kiểm tra chưa phát hiện dấu hiệu lừa đảo hay mã độc trên 12 nguồn an ninh mạng. "
+        "Kết quả kiểm tra chưa phát hiện dấu hiệu lừa đảo. "
         "Tuy nhiên, bạn vẫn nên kiểm tra kỹ trước khi nhập thông tin cá nhân hoặc chuyển tiền."
     )
 
