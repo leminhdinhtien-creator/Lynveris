@@ -20,3 +20,4 @@ dist/
 key.properties
 .env.release
 /deploy/lynveris.env
+.pub-cache/

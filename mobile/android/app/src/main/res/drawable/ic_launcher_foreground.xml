@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive Icon Safe Zone is centered inside (24..84, 24..84) so nothing ever gets cropped by circle/squircle masks -->
+    <path
+        android:pathData="M54,24 L76,33 L76,53 C76,68 66,79 54,84 C42,79 32,68 32,53 L32,33 Z"
+        android:fillColor="#18FFFFFF"
+        android:strokeColor="#5E93C5FD"
+        android:strokeWidth="1.8" />
+
+    <!-- Bold pure-white L left pillar -->
+    <path
+        android:pathData="M42,38 L42,63 L59,63"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Interlocking Sky-to-Emerald V verification check -->
+    <path
+        android:pathData="M49.5,51.5 L58,63 L71,40"
+        android:fillColor="#00000000"
+        android:strokeWidth="6.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="49.5"
+                android:startY="63"
+                android:endX="71"
+                android:endY="40">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF34D399" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -13,4 +13,6 @@ if ($Migrate) {
     & $pythonExe -m alembic -c backend/alembic.ini upgrade head
     if ($LASTEXITCODE -ne 0) { throw 'Database migration failed. Use the migration account, not the runtime role.' }
 }
-& $pythonExe -m uvicorn lynveris.api:app --host 127.0.0.1 --port $Port --no-access-log --no-proxy-headers
+Write-Host "Lynveris 2.0 API: http://127.0.0.1:$Port" -ForegroundColor Cyan
+Write-Host "Web Admin Kiem Duyet & Sandbox: http://127.0.0.1:$Port/admin (cấu hình LYNVERIS_ADMIN_PASSCODE trong .env)" -ForegroundColor Green
+& $pythonExe -X utf8 -m uvicorn lynveris.api:app --host 127.0.0.1 --port $Port --no-access-log --no-proxy-headers

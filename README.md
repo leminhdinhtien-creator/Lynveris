@@ -37,6 +37,14 @@ flutter run -d <android-device-id> --dart-define=API_BASE_URL=http://10.0.2.2:80
 
 Flutter Analyzer/Kotlin trên Windows có thể gặp lỗi đường dẫn có dấu hoặc cache giữa hai ổ đĩa. Có thể dùng thư mục checkout có đường dẫn ASCII hoặc tạo `subst` ở một ổ còn trống rồi chạy Flutter tại đường dẫn đó. Dự án đã tắt incremental Kotlin và giới hạn Gradle workers để xử lý lỗi cache khác ổ quan sát trên máy phát triển. Dùng `dart` nằm trong SDK Flutter, tránh bản Dart độc lập trên PATH.
 
+## Lynveris v2
+
+Phiếu phân tích sâu hiển thị chuỗi chuyển hướng, thông tin tên miền, ảnh trang đích và luồng khung hình Sandbox. Ứng dụng Android hỗ trợ tra cứu phản ánh, đọc QR và cảnh báo trong phòng gia đình.
+
+Cài Chromium với `python -m playwright install chromium` trong môi trường Python của backend để bật ảnh và phát hình. Kiểm tra ảnh và phát hình quan sát trang ở chế độ chỉ đọc. Đặt `LYNVERIS_SANDBOX_ENABLED=false` để tắt các phiên trình duyệt.
+
+Trang quản trị `/admin` dùng `LYNVERIS_ADMIN_PASSCODE` từ môi trường backend. Mã quản trị do người vận hành đặt trong cấu hình riêng.
+
 ## PostgreSQL đã cài trên Windows
 
 Với database `lynveris` đã tạo trên `127.0.0.1:5432`, chạy `python scripts/configure_local_postgres.py` bằng Python của `.venv`. Cửa sổ local nhận mật khẩu quản trị bằng ô che ký tự; mật khẩu đó chỉ ở bộ nhớ. Công cụ chạy Alembic bằng kết nối quản trị, tạo một role ứng dụng riêng với CONNECT/USAGE/SELECT/INSERT/DELETE và ghi `.env` bị gitignore, giới hạn ACL cho tài khoản Windows hiện tại và SYSTEM. Không reset schema, sửa pg_hba hoặc thay mật khẩu role có sẵn. Nếu đã có `.env`, công cụ dừng để đối chiếu, không ghi đè.

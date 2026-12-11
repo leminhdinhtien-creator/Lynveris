@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/link.dart';
 
+import 'api.dart';
+import 'deep_result_view.dart';
+import 'store.dart';
 import 'visuals.dart';
 
 const _sourceAdvisories = {
@@ -23,10 +26,22 @@ String verdictLabel(String verdict) => switch (verdict) {
 };
 
 class ResultPage extends StatefulWidget {
-  const ResultPage({super.key, required this.result, this.onRecheck});
+  const ResultPage({
+    super.key,
+    required this.result,
+    this.onRecheck,
+    this.onReportUrl,
+    this.store,
+    this.api,
+    this.interceptedClick = false,
+  });
 
   final Map<String, dynamic> result;
   final VoidCallback? onRecheck;
+  final ValueChanged<String>? onReportUrl;
+  final AppStore? store;
+  final ApiClient? api;
+  final bool interceptedClick;
 
   @override
   State<ResultPage> createState() => _ResultPageState();
@@ -38,7 +53,8 @@ class _ResultPageState extends State<ResultPage> {
   Timer? _expiryTimer;
 
   Map<String, dynamic> get result => widget.result;
-  Map get _url => result['url'] as Map;
+  bool get _isV2 => result['sandbox'] is Map && result['risk_score'] != null;
+  Map get _url => (result['url'] ?? result['final_url']) as Map;
   Map get _threat => result['threat'] as Map;
   Map get _model => result['model'] as Map;
   List<Map> get _urlSignals => (result['signals'] as List)
@@ -258,6 +274,24 @@ class _ResultPageState extends State<ResultPage> {
         () => _scrollTo(_evidenceKey),
       ),
     };
+    if (_isV2 && !_historical) {
+      final summaryReason = (result['ai_headline'] as String?) ?? reason;
+      return Scaffold(
+        appBar: AppBar(title: const Text('Phân tích sâu Sandbox & AI')),
+        body: SafeArea(
+          child: PageBody(
+            child: DeepResultBody(
+              result: result,
+              onShare: () => _share(verdict, summaryReason, false),
+              store: widget.store,
+              api: widget.api,
+              onReportThisUrl: widget.onReportUrl,
+              interceptedClick: widget.interceptedClick,
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(_historical ? 'Kết quả đã lưu' : 'Phiếu kiểm tra'),

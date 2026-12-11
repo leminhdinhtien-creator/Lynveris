@@ -20,6 +20,13 @@ class Settings(BaseSettings):
     phishtank_snapshot_path: str = ""
     server_feeds_default: bool = False
     deployment_mode: Literal["development", "release"] = "development"
+    community_database_url: str = "sqlite:///./lynveris_community.db"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    admin_passcode: str = ""
+    sandbox_enabled: bool = True
+    sandbox_timeout_seconds: float = Field(default=18.0, ge=3.0, le=45.0)
+    seed_demo_reports: bool = True
 
     @property
     def threat_configured(self) -> bool:

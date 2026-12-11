@@ -12,6 +12,9 @@ dependencies = [
   "pydantic-settings>=2.7,<3", "tldextract>=5.1,<6", "idna>=3.10,<4",
   "SQLAlchemy>=2.0,<3", "alembic>=1.14,<2", "psycopg[binary]>=3.2,<4",
   "scikit-learn>=1.6,<1.8", "joblib>=1.4,<2", "numpy>=1.26,<3",
+  "beautifulsoup4>=4.12,<5", "Pillow>=10,<13", "opencv-python-headless>=4.8,<6",
+  "playwright>=1.48,<2", "google-genai>=1.0,<3", "python-multipart>=0.0.18,<1",
+  "dnspython>=2.6,<3", "gTTS>=2.5,<3", "cryptography>=43,<52",
 ]
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "pytest-asyncio>=0.25,<1", "ruff>=0.11,<1"]

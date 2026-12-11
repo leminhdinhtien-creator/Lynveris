@@ -6,6 +6,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
 import 'build_config.dart';
+import 'community_hub.dart';
+import 'family_guardian_page.dart';
+import 'lookup_and_qr_panel.dart';
+import 'message_result_sheet.dart';
 import 'result_page.dart';
 import 'store.dart';
 import 'url_input.dart';
@@ -64,34 +68,21 @@ class _LynverisAppState extends State<LynverisApp> {
 class Brand extends StatelessWidget {
   const Brand({super.key});
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => const Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF234678), night],
-          ),
-          border: Border.all(color: aqua.withValues(alpha: .35)),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: const Icon(Icons.shield_outlined, color: aqua, size: 25),
-      ),
-      const SizedBox(width: 11),
+      LynverisLogoMark(size: 39),
+      SizedBox(width: 10),
       Flexible(
         child: Text(
           'Lynveris',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             color: ink,
-            fontSize: 24,
+            fontSize: 22.5,
             fontWeight: FontWeight.w900,
-            letterSpacing: -.9,
+            letterSpacing: -.7,
           ),
         ),
       ),
@@ -109,6 +100,10 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _page = 0;
+  int _homeMode = 0;
+  int _communityInitialSubTab = 0;
+  String? _prefillReportType;
+  String? _prefillReportValue;
   final _input = TextEditingController();
   final _errorKey = GlobalKey();
   final _channel = const MethodChannel('vn.lynveris/share');
@@ -124,13 +119,43 @@ class _AppShellState extends State<AppShell> {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'sharedText' && call.arguments is String) {
         _receive(call.arguments as String);
+      } else if (call.method == 'interceptedUrl' && call.arguments is String) {
+        _handleInterceptedClick(call.arguments as String);
+      } else if (call.method == 'openFamilyTab') {
+        _openFamilyTab();
       }
     });
     _initialShare();
   }
 
+  void _openFamilyTab() {
+    if (!mounted) return;
+    if (!store.onboardingDone) {
+      store.onboardingDone = true;
+      unawaited(store.persist());
+    }
+    setState(() => _page = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+  }
+
   Future<void> _initialShare() async {
     try {
+      final openFamily = await _channel.invokeMethod<bool>(
+        'getInitialOpenFamily',
+      );
+      if (openFamily == true && mounted) {
+        _openFamilyTab();
+        return;
+      }
+      final clicked = await _channel.invokeMethod<String>(
+        'getInitialInterceptedUrl',
+      );
+      if (clicked != null && clicked.isNotEmpty && mounted) {
+        _handleInterceptedClick(clicked);
+        return;
+      }
       final text = await _channel.invokeMethod<String>('getInitialText');
       if (text != null && mounted) {
         _receive(text);
@@ -140,6 +165,20 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _handleInterceptedClick(String url) {
+    if (!mounted) return;
+    if (!store.onboardingDone) {
+      store.onboardingDone = true;
+      unawaited(store.persist());
+    }
+    _receive(url);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && store.apiBase.isNotEmpty) {
+        unawaited(_check(retryUrl: url, interceptedClick: true));
+      }
+    });
+  }
+
   void _receive(String text) {
     if (mounted) {
       _requestGeneration++;
@@ -147,6 +186,7 @@ class _AppShellState extends State<AppShell> {
         _busy = false;
         _input.text = text.length <= 12000 ? text : text.substring(0, 12000);
         _page = 0;
+        _homeMode = 0;
         _error = null;
         _retryUrl = null;
       });
@@ -205,16 +245,66 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  Future<void> _check({String? retryUrl}) async {
+  Future<void> _analyzePlainMessage(String messageText) async {
+    final generation = ++_requestGeneration;
+    setState(() {
+      _busy = true;
+      _scanHost = 'Nội dung tin nhắn';
+      _error = null;
+      _retryUrl = null;
+    });
+    try {
+      final res = await widget.api.analyzeMessage(messageText, store);
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() => _busy = false);
+      unawaited(
+        Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => MessageAnalysisPage(
+              data: res,
+              autoSpeak: store.voiceAlertEnabled,
+              onScanUrl: (u) {
+                setState(() {
+                  _homeMode = 0;
+                  _input.text = u;
+                });
+                unawaited(_check(retryUrl: u));
+              },
+            ),
+          ),
+        ),
+      );
+    } on ApiFailure catch (e) {
+      if (mounted && generation == _requestGeneration) {
+        _showError(e.message);
+      }
+    } catch (_) {
+      if (mounted && generation == _requestGeneration) {
+        _showError('Chưa phân tích được tin nhắn. Vui lòng thử lại.');
+      }
+    } finally {
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _check({String? retryUrl, bool interceptedClick = false}) async {
     if (_busy) return;
     final startGeneration = _requestGeneration;
     FocusScope.of(context).unfocus();
+    final rawInput = _input.text.trim();
     final urls = retryUrl == null ? extractUrls(_input.text) : [retryUrl];
     if (urls.isEmpty) {
+      if (rawInput.length >= 16 && rawInput.contains(' ')) {
+        await _analyzePlainMessage(rawInput);
+        return;
+      }
       _showError(
-        _input.text.trim().isEmpty
-            ? 'Hãy nhập hoặc dán đường link cần kiểm tra.'
-            : 'Chưa tìm thấy đường link hợp lệ. Hãy nhập đầy đủ http:// hoặc https://.',
+        rawInput.isEmpty
+            ? 'Hãy nhập hoặc dán đường link / tin nhắn cần kiểm tra.'
+            : 'Chưa tìm thấy đường link hợp lệ. Hãy nhập đầy đủ http://, https:// hoặc dán nguyên câu tin nhắn.',
       );
       return;
     }
@@ -293,7 +383,16 @@ class _AppShellState extends State<AppShell> {
       _retryUrl = null;
     });
     try {
-      final result = await widget.api.check(urlToCheck, store);
+      final hasMsgCtx =
+          retryUrl == null &&
+          rawInput.contains(' ') &&
+          rawInput.length > urlToCheck.length + 10;
+      final result = await widget.api.analyzeUrlDeep(
+        urlToCheck,
+        store,
+        interceptedClick: interceptedClick,
+        messageContext: hasMsgCtx ? rawInput : null,
+      );
       if (!mounted || generation != _requestGeneration) return;
       final remaining = dwell - elapsed.elapsed;
       if (remaining > Duration.zero) await Future<void>.delayed(remaining);
@@ -317,12 +416,23 @@ class _AppShellState extends State<AppShell> {
         unawaited(
           Navigator.push<void>(
             context,
-            _resultRoute(result, dwell == Duration.zero, () {
-              Navigator.of(context).pop();
-              if (generation == _requestGeneration) {
-                unawaited(_check(retryUrl: urlToCheck));
-              }
-            }),
+            _resultRoute(
+              result,
+              dwell == Duration.zero,
+              () {
+                Navigator.of(context).pop();
+                if (generation == _requestGeneration) {
+                  unawaited(_check(retryUrl: urlToCheck));
+                }
+              },
+              (targetUrl) {
+                Navigator.of(context).pop();
+                _openReportWithPrefill('url', targetUrl);
+              },
+              store,
+              widget.api,
+              interceptedClick,
+            ),
           ),
         );
       }
@@ -342,6 +452,16 @@ class _AppShellState extends State<AppShell> {
         setState(() => _busy = false);
       }
     }
+  }
+
+  void _openReportWithPrefill(String type, String value) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _prefillReportType = type;
+      _prefillReportValue = value;
+      _communityInitialSubTab = 1;
+      _page = 2;
+    });
   }
 
   void _returnToInput() {
@@ -382,21 +502,80 @@ class _AppShellState extends State<AppShell> {
         final wide = constraints.maxWidth >= 960;
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
         final page = switch (_page) {
-          1 => _history(),
-          2 => SettingsPage(store: store, api: widget.api),
+          1 => FamilyGuardianPage(store: store, api: widget.api),
+          2 => CommunityHubPage(
+            store: store,
+            api: widget.api,
+            initialSubTab: _communityInitialSubTab,
+            prefillTargetType: _prefillReportType,
+            prefillTargetValue: _prefillReportValue,
+          ),
+          3 => _history(),
+          4 => SettingsPage(store: store, api: widget.api),
           _ => _home(wide),
         };
         return Scaffold(
           appBar: AppBar(
             title: const Brand(),
-            toolbarHeight: 65,
+            toolbarHeight: 58,
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, thickness: 1, color: Color(0xFFEAEFF7)),
+            ),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 10),
+                padding: const EdgeInsets.only(right: 4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => _selectPage(1),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: store.familyCode.isNotEmpty
+                          ? const Color(0xFFECFDF5)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: store.familyCode.isNotEmpty
+                            ? const Color(0xFFA7F3D0)
+                            : edge,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.family_restroom_rounded,
+                          size: 15,
+                          color: store.familyCode.isNotEmpty ? teal : brandBlue,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          store.familyCode.isNotEmpty
+                              ? store.familyCode
+                              : 'SOS',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: store.familyCode.isNotEmpty
+                                ? teal
+                                : brandIndigo,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
                 child: IconButton(
                   tooltip: 'Cài đặt và quyền riêng tư',
-                  onPressed: () => _selectPage(2),
-                  icon: const Icon(Icons.tune_rounded),
+                  onPressed: () => _selectPage(4),
+                  icon: const Icon(Icons.settings_outlined, size: 22),
                 ),
               ),
             ],
@@ -416,6 +595,7 @@ class _AppShellState extends State<AppShell> {
                       for (final destination in _destinations)
                         NavigationRailDestination(
                           icon: destination.icon,
+                          selectedIcon: destination.selectedIcon,
                           label: Text(destination.label),
                         ),
                     ],
@@ -428,17 +608,9 @@ class _AppShellState extends State<AppShell> {
                           padding: const EdgeInsets.all(14),
                           child: _Notice(message),
                         ),
-                      Expanded(child: page),
-                      if (!wide && _page == 0)
-                        Container(
-                          width: double.infinity,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            border: Border(top: BorderSide(color: edge)),
-                          ),
-                          padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
-                          child: _checkButton(),
-                        ),
+                      Expanded(
+                        child: KeyedSubtree(key: ValueKey(_page), child: page),
+                      ),
                     ],
                   ),
                 ),
@@ -447,10 +619,23 @@ class _AppShellState extends State<AppShell> {
           ),
           bottomNavigationBar: wide || typing
               ? null
-              : NavigationBar(
-                  selectedIndex: _page,
-                  onDestinationSelected: _selectPage,
-                  destinations: _destinations,
+              : DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: Color(0xFFE6ECF5))),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x0D0F172A),
+                        blurRadius: 18,
+                        offset: Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: NavigationBar(
+                    selectedIndex: _page,
+                    onDestinationSelected: _selectPage,
+                    destinations: _destinations,
+                  ),
                 ),
         );
       },
@@ -458,41 +643,120 @@ class _AppShellState extends State<AppShell> {
   }
 
   static const _destinations = [
-    NavigationDestination(icon: Icon(Icons.radar_rounded), label: 'Kiểm tra'),
-    NavigationDestination(icon: Icon(Icons.history_rounded), label: 'Lịch sử'),
-    NavigationDestination(icon: Icon(Icons.tune_rounded), label: 'Cài đặt'),
+    NavigationDestination(
+      icon: Icon(Icons.shield_outlined),
+      selectedIcon: Icon(Icons.shield_rounded),
+      label: 'Kiểm tra',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.family_restroom_outlined),
+      selectedIcon: Icon(Icons.family_restroom_rounded),
+      label: 'Gia đình',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.campaign_outlined),
+      selectedIcon: Icon(Icons.campaign_rounded),
+      label: 'Cảnh báo',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.history_rounded),
+      selectedIcon: Icon(Icons.manage_history_rounded),
+      label: 'Lịch sử',
+    ),
+    NavigationDestination(
+      icon: Icon(Icons.settings_outlined),
+      selectedIcon: Icon(Icons.settings_rounded),
+      label: 'Cài đặt',
+    ),
   ];
 
   void _selectPage(int index) {
     FocusScope.of(context).unfocus();
-    setState(() => _page = index);
+    setState(() {
+      if (index == 2 && _page != 2) {
+        _communityInitialSubTab = 0;
+      }
+      _page = index;
+    });
   }
 
-  Widget _checkButton() => FilledButton.icon(
+  Widget _checkButton() => PrimaryGradientButton(
     onPressed: store.apiBase.isEmpty
-        ? () => _selectPage(2)
+        ? () => _selectPage(4)
         : () => _check(retryUrl: _retryUrl),
-    icon: Icon(
-      _retryUrl != null ? Icons.refresh_rounded : Icons.radar_rounded,
-      color: aqua,
-    ),
-    label: Text(
-      store.apiBase.isEmpty
-          ? 'Thiết lập kết nối'
-          : _retryUrl != null
-          ? 'Thử lại'
-          : 'Kiểm tra đường link',
-    ),
+    icon: Icon(_retryUrl != null ? Icons.refresh_rounded : Icons.radar_rounded),
+    label: store.apiBase.isEmpty
+        ? 'Thiết lập kết nối'
+        : _retryUrl != null
+        ? 'Thử lại'
+        : 'Kiểm tra đường link',
   );
 
   Widget _home(bool wide) => PageBody(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const MissionHeader(
-          label: 'TRẠM KIỂM TRA ĐƯỜNG LINK',
-          title: 'Đường link này\ncó đáng tin?',
-          description: 'Nhìn rõ địa chỉ trước khi mở.',
+        Container(
+          padding: const EdgeInsets.fromLTRB(15, 11, 15, 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF172554), brandIndigo, Color(0xFF0284C7)],
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x241D4ED8),
+                blurRadius: 16,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SignalLabel(
+                      store.familyCode.isNotEmpty
+                          ? 'PHÒNG GIA ĐÌNH · #${store.familyCode}'
+                          : 'BẢO VỆ CHỦ ĐỘNG 5 LỚP · 12 NGUỒN',
+                      color: const Color(0xFFBAE6FD),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Kiểm tra an toàn trước khi bấm',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .24),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.security_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+              ),
+            ],
+          ),
         ),
         if (store.apiBase.isEmpty)
           const InfoRow(
@@ -500,156 +764,287 @@ class _AppShellState extends State<AppShell> {
             title: 'Chưa có địa chỉ máy chủ',
             text: 'Thêm địa chỉ HTTPS của máy chủ Lynveris trong Cài đặt để bắt đầu kiểm tra.',
           ),
-        const SizedBox(height: 14),
-        SurfaceCard(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Glyph(Icons.link_rounded, size: 34),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Text(
-                      'Đường link hoặc tin nhắn',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Xoá nội dung',
-                    onPressed: () {
-                      _input.clear();
-                      setState(() {
-                        _error = null;
-                        _retryUrl = null;
-                      });
-                    },
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              TextField(
-                controller: _input,
-                enabled: !_busy,
-                minLines: 2,
-                maxLines: 6,
-                maxLength: 12000,
-                style: const TextStyle(fontSize: 16, height: 1.45),
-                keyboardType: TextInputType.multiline,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(
-                  hintText: 'https://… hoặc dán tin nhắn ở đây',
-                  counterText: '',
-                ),
-                onChanged: (_) {
-                  if (_error != null) {
-                    setState(() {
-                      _error = null;
-                      _retryUrl = null;
-                    });
-                  }
-                },
-              ),
-              if (_error case final message?)
-                Padding(
-                  key: _errorKey,
-                  padding: const EdgeInsets.only(top: 8),
-                  child: _Notice(message),
-                ),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _input,
-                builder: (context, value, _) {
-                  final urls = extractUrls(value.text);
-                  if (urls.isEmpty) return const SizedBox.shrink();
-                  final description = urls.length == 1
-                      ? 'Đã tìm thấy link tới ${Uri.parse(urls.single).host}'
-                      : 'Có ${urls.length} link. Bạn sẽ chọn một link để kiểm tra.';
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      description,
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _paste,
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  icon: const Icon(Icons.content_paste_rounded, size: 18),
-                  label: const Text('Dán từ bộ nhớ tạm'),
-                ),
-              ),
-              if (serverFeeds)
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Tra thêm Google Safe Browsing'),
-                  subtitle: const Text(
-                    'Lynveris tự đối chiếu danh sách trên máy chủ. Khi bật, URL đã chọn, gồm đường dẫn và tham số, được gửi thêm đến Google.',
-                  ),
-                  value: store.useThreat,
-                  onChanged: _busy ? null : store.setThreatLookup,
-                ),
-              if (wide) _checkButton(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 13),
-        const Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.lock_outline_rounded, size: 17, color: teal),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Chỉ đường link bạn chọn được gửi để kiểm tra. Phần còn lại của tin nhắn ở trên thiết bị.',
-                style: TextStyle(color: muted, height: 1.45, fontSize: 12),
-              ),
+        const SizedBox(height: 10),
+        ModernPillTabs(
+          selectedIndex: _homeMode,
+          onChanged: (idx) => setState(() => _homeMode = idx),
+          items: const [
+            ModernPillItem(label: 'Link / Tin nhắn', icon: Icons.link_rounded),
+            ModernPillItem(
+              label: 'STK / SĐT',
+              icon: Icons.account_balance_rounded,
+            ),
+            ModernPillItem(
+              label: 'Ảnh / QR',
+              icon: Icons.qr_code_scanner_rounded,
             ),
           ],
         ),
-        const SizedBox(height: 17),
-        const SurfaceCard(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-          child: ExpansionTile(
-            leading: Icon(Icons.lightbulb_outline_rounded, color: teal),
-            tilePadding: EdgeInsets.zero,
-            title: Text(
-              'Ba thói quen giúp kiểm tra link',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        const SizedBox(height: 10),
+        if (_homeMode == 1)
+          EntityLookupSection(
+            store: store,
+            api: widget.api,
+            onReportTarget: _openReportWithPrefill,
+          )
+        else if (_homeMode == 2)
+          ImageAndVietQrSection(
+            store: store,
+            api: widget.api,
+            onScanExtractedUrl: (qrUrl) {
+              setState(() {
+                _homeMode = 0;
+                _input.text = qrUrl;
+                _error = null;
+                _retryUrl = null;
+              });
+              unawaited(_check(retryUrl: qrUrl));
+            },
+          )
+        else ...[
+          SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(15, 11, 15, 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Glyph(Icons.manage_search_rounded, size: 32),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Link hoặc tin nhắn',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (_input.text.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Xoá nội dung',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          _input.clear();
+                          setState(() {
+                            _error = null;
+                            _retryUrl = null;
+                          });
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      )
+                    else
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _paste,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.content_paste_rounded,
+                                size: 14,
+                                color: brandBlue,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Dán nhanh',
+                                style: TextStyle(
+                                  color: brandBlue,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _input,
+                  enabled: !_busy,
+                  minLines: 2,
+                  maxLines: 3,
+                  maxLength: 12000,
+                  style: const TextStyle(fontSize: 14.8, height: 1.4),
+                  keyboardType: TextInputType.multiline,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    hintText: 'Dán link (https://…) hoặc cả đoạn tin nhắn SMS / Zalo…',
+                    counterText: '',
+                  ),
+                  onChanged: (_) {
+                    setState(() {
+                      if (_error != null) {
+                        _error = null;
+                        _retryUrl = null;
+                      }
+                    });
+                  },
+                ),
+                if (_error case final message?)
+                  Padding(
+                    key: _errorKey,
+                    padding: const EdgeInsets.only(top: 7),
+                    child: _Notice(message),
+                  ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _input,
+                  builder: (context, value, _) {
+                    final urls = extractUrls(value.text);
+                    final trimmed = value.text.trim();
+                    if (urls.isEmpty &&
+                        trimmed.length >= 16 &&
+                        trimmed.contains(' ')) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 7),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFECFDF5),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: const Text(
+                            'Đã nhận diện tin nhắn văn bản · Bấm Kiểm tra để phân tích tâm lý & SĐT/STK.',
+                            style: TextStyle(
+                              color: teal,
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    if (urls.isEmpty) return const SizedBox.shrink();
+                    final description = urls.length == 1
+                        ? 'Đã tìm thấy link tới ${Uri.parse(urls.single).host}'
+                        : 'Có ${urls.length} link. Bạn sẽ chọn một link để kiểm tra.';
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: Text(
+                        description,
+                        style: const TextStyle(
+                          color: brandBlue,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: _busy
+                      ? null
+                      : () => store.setSandboxMode(!store.enableSandbox),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: store.enableSandbox
+                          ? const Color(0xFFF0F7FF)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: store.enableSandbox
+                            ? const Color(0xFFBFDBFE)
+                            : edge,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          store.enableSandbox
+                              ? Icons.screenshot_monitor_rounded
+                              : Icons.desktop_access_disabled_rounded,
+                          size: 17,
+                          color: store.enableSandbox ? brandBlue : muted,
+                        ),
+                        const SizedBox(width: 7),
+                        const Expanded(
+                          child: Text(
+                            'Mở thử trong Sandbox & chụp ảnh trang web',
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 22,
+                          child: Switch.adaptive(
+                            value: store.enableSandbox,
+                            activeTrackColor: brandBlue,
+                            onChanged: _busy ? null : store.setSandboxMode,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (serverFeeds)
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Tra thêm Google Safe Browsing'),
+                    subtitle: const Text(
+                      'Đối chiếu thêm cơ sở dữ liệu trang độc hại của Google.',
+                    ),
+                    value: store.useThreat,
+                    onChanged: _busy ? null : store.setThreatLookup,
+                  ),
+                const SizedBox(height: 10),
+                _checkButton(),
+              ],
             ),
+          ),
+          const SizedBox(height: 12),
+          Row(
             children: [
-              InfoRow(
-                icon: Icons.language_rounded,
-                title: 'Nhìn tên miền thực tế',
-                text: 'Tên thương hiệu trong đường dẫn có thể khác tên miền nhận kết nối.',
+              Expanded(
+                child: _QuickBentoCard(
+                  icon: Icons.family_restroom_rounded,
+                  accent: brandBlue,
+                  bgTint: const Color(0xFFEFF6FF),
+                  title: 'Phòng SOS Gia đình',
+                  subtitle: store.familyCode.isNotEmpty
+                      ? 'Phòng #${store.familyCode}'
+                      : 'Báo động máy con cái',
+                  onTap: () => _selectPage(1),
+                ),
               ),
-              InfoRow(
-                icon: Icons.https_outlined,
-                title: 'Có HTTPS vẫn cần xác minh',
-                text: 'Biểu tượng ổ khoá không xác nhận trang thuộc tổ chức bạn biết.',
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickBentoCard(
+                  icon: Icons.record_voice_over_rounded,
+                  accent: teal,
+                  bgTint: const Color(0xFFECFDF5),
+                  title: 'Chặn link & Đọc loa',
+                  subtitle: store.voiceAlertEnabled
+                      ? 'Đang bật giọng nói Việt'
+                      : 'Đọc cảnh báo lớn tuổi',
+                  onTap: () => _selectPage(4),
+                ),
               ),
-              InfoRow(
-                icon: Icons.forum_outlined,
-                title: 'Hỏi người thân khi phân vân',
-                text: 'Nếu bị thúc giục chuyển tiền hay cung cấp OTP, hãy liên hệ qua số đã biết.',
-              ),
-              SizedBox(height: 8),
             ],
           ),
-        ),
+        ],
       ],
     ),
   );
@@ -774,6 +1169,94 @@ class _AppShellState extends State<AppShell> {
   );
 }
 
+class _QuickBentoCard extends StatelessWidget {
+  const _QuickBentoCard({
+    required this.icon,
+    required this.accent,
+    required this.bgTint,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final Color bgTint;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE6ECF5)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x080F172A),
+              blurRadius: 14,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: bgTint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, color: accent, size: 19),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFF94A3B8),
+                  size: 18,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: ink,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _Notice extends StatelessWidget {
   const _Notice(this.message);
   final String message;
@@ -819,10 +1302,10 @@ class Onboarding extends StatelessWidget {
     bottomNavigationBar: SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
-        child: FilledButton.icon(
+        child: PrimaryGradientButton(
           onPressed: onStart,
-          icon: const Icon(Icons.arrow_forward_rounded, color: aqua),
-          label: const Text('Bắt đầu kiểm tra'),
+          icon: const Icon(Icons.arrow_forward_rounded),
+          label: 'Bắt đầu kiểm tra',
         ),
       ),
     ),
@@ -873,34 +1356,45 @@ class _WelcomeHero extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(30),
-      gradient: const RadialGradient(
-        center: Alignment(0, -.3),
-        radius: .95,
-        colors: [Color(0xFF244571), night],
+      borderRadius: BorderRadius.circular(26),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF172554), brandIndigo, Color(0xFF0284C7)],
       ),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x281D4ED8),
+          blurRadius: 20,
+          offset: Offset(0, 8),
+        ),
+      ],
     ),
-    padding: const EdgeInsets.fromLTRB(22, 19, 22, 24),
+    padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
     child: const Column(
       children: [
-        SignalLabel('LYNVERIS  /  KIỂM TRA URL'),
-        RadarArt(size: 182),
+        SignalLabel('LYNVERIS  ·  LÁ CHẮN BẢO VỆ GIA ĐÌNH'),
+        RadarArt(size: 164),
         Text(
           'Bình tĩnh trước mỗi đường link',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white,
-            fontSize: 29,
-            fontWeight: FontWeight.w800,
-            height: 1.15,
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            height: 1.18,
             letterSpacing: -.5,
           ),
         ),
-        SizedBox(height: 12),
+        SizedBox(height: 10),
         Text(
-          'Xem địa chỉ thật và những dấu hiệu cần lưu ý trước khi mở.',
+          'Mở thử trang web trong Sandbox an toàn, nhận diện tin nhắn lừa đảo và bảo vệ người thân.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: moon, fontSize: 15, height: 1.5),
+          style: TextStyle(
+            color: Color(0xFFDBEAFE),
+            fontSize: 14,
+            height: 1.45,
+          ),
         ),
       ],
     ),
@@ -1007,10 +1501,50 @@ class _SettingsPageState extends State<SettingsPage> {
                 'Ứng dụng cũng tôn trọng cỡ chữ bạn đã chọn trong hệ điều hành.',
                 style: TextStyle(color: muted, height: 1.6),
               ),
+              const Divider(height: 24),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Đọc loa giọng nói tiếng Việt khi nguy hiểm'),
+                subtitle: const Text(
+                  'Tự động phát giọng nói cảnh báo to rõ cho ông bà, cha mẹ khi gặp link hoặc tin nhắn có nguy cơ lừa đảo cao.',
+                ),
+                value: store.voiceAlertEnabled,
+                onChanged: store.setVoiceAlert,
+              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
+        if (store.storage is DeviceStorage) ...[
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionTitle(
+                  Icons.shield_outlined,
+                  'Lá chắn Đón đầu Link Android',
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Khi đặt Lynveris làm ứng dụng mở link mặc định trên máy Ông Bà / Bố Mẹ, mọi đường link bấm từ Tin nhắn SMS, Zalo hay Messenger đều sẽ được Lynveris chặn lại quét an toàn trước khi mở trình duyệt Chrome.',
+                  style: TextStyle(color: muted, height: 1.45),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: () async {
+                    try {
+                      await const MethodChannel('vn.lynveris/share')
+                          .invokeMethod<bool>('requestDefaultLinkShield');
+                    } catch (_) {}
+                  },
+                  icon: const Icon(Icons.bolt_rounded),
+                  label: const Text('Bật / Quản lý Lá chắn mở link mặc định'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         SurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1185,6 +1719,10 @@ Route<void> _resultRoute(
   Map<String, dynamic> result,
   bool reduceMotion,
   VoidCallback onRecheck,
+  ValueChanged<String>? onReportUrl,
+  AppStore store,
+  ApiClient api,
+  bool interceptedClick,
 ) => PageRouteBuilder<void>(
   transitionDuration: reduceMotion
       ? Duration.zero
@@ -1192,8 +1730,14 @@ Route<void> _resultRoute(
   reverseTransitionDuration: reduceMotion
       ? Duration.zero
       : const Duration(milliseconds: 220),
-  pageBuilder: (context, animation, secondaryAnimation) =>
-      ResultPage(result: result, onRecheck: onRecheck),
+  pageBuilder: (context, animation, secondaryAnimation) => ResultPage(
+    result: result,
+    onRecheck: onRecheck,
+    onReportUrl: onReportUrl,
+    store: store,
+    api: api,
+    interceptedClick: interceptedClick,
+  ),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
       FadeTransition(
         opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
