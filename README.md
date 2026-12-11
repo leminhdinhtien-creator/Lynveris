@@ -1,6 +1,6 @@
 # Lynveris
 
-Ứng dụng Android giúp gia đình kiểm tra đường link trong tin nhắn, nhìn rõ hostname thực tế và hiểu lý do cần thận trọng. Flutter → FastAPI → phân tích cấu trúc URL, Unicode, mô hình nếu đã được huấn luyện, và nguồn tin đe doạ khi người dùng bật tra nguồn. Có adapter Google Safe Browsing và OpenPhish Community cho nghiên cứu học thuật/cá nhân. Không cần tài khoản; không đọc SMS, danh bạ hoặc clipboard trong nền; không tự mở link.
+Ứng dụng Android giúp gia đình kiểm tra đường link trong tin nhắn, nhìn rõ hostname thực tế và hiểu lý do cần thận trọng. Flutter → FastAPI → phân tích cấu trúc URL, Unicode, mô hình nếu đã được huấn luyện, và nguồn tin đe doạ khi người dùng bật tra nguồn. Có adapter Google Safe Browsing và OpenPhish Community cho nghiên cứu học thuật/cá nhân. Không cần tài khoản; không đọc SMS, danh bạ hoặc clipboard trong nền. Thiết bị người dùng không tự mở link; chế độ Sandbox của bản 2.0 (tắt mặc định) cho máy chủ mở link trong trình duyệt cô lập khi người dùng đồng ý.
 
 **Trạng thái local 29/10/2026:** PostgreSQL 18 đã kết nối bằng role riêng; API đang dùng HistGradientBoosting thật từ metadata PhreshPhish có nhãn và ngày thu thập. Google Safe Browsing và OpenPhish chạy kết hợp thật, khoá chỉ lưu local. Test độc lập 14.073 đầu vào: recall 78,00%, precision 95,81%, FPR **5,03%**, chưa đạt mục tiêu 5%. Model ở mức thử nghiệm, không tuyên bố đạt H1. Thiếu timestamp gán nhãn chính xác và blacklist lịch sử nên chỉ là benchmark hồi cứu theo ngày thu dữ liệu. [Chi tiết model/dữ liệu](docs/model-run-20261029.md), [nguồn áp dụng](docs/sources-applied.md). Model/corpus/secret local không nằm trong Git; checkout mới không tự có model.
 
@@ -143,7 +143,15 @@ Chỉ load artifact do bạn tin cậy tạo. Khi đã có artifact đáp ứng 
 
 Lịch sử và thống kê mặc định tắt. Lịch sử chỉ ở thiết bị, bỏ toàn bộ path/query/fragment/userinfo, tối đa 100 mục/30 ngày; có xoá từng mục hoặc tất cả. Thống kê tự nguyện không chứa URL/tin nhắn/IP, có mã xoá riêng và thời hạn 7 ngày. Clipboard chỉ đọc khi bấm Dán. Chia sẻ kết quả chỉ xảy ra qua thao tác của người dùng và không kèm token hoặc nội dung tin nhắn.
 
-Không truy cập URL đích, không giải quyết chuyển hướng/link rút gọn, không đánh giá nội dung trang, DNS/tuổi miền/chứng chỉ. Ứng dụng nêu rõ các giới hạn này. Phân tích URL có thể bỏ sót hoặc cảnh báo nhầm; không có nhãn “an toàn tuyệt đối”. [Kiến trúc và vận hành](docs/architecture.md) giải thích trạng thái kết quả, bảo mật, dữ liệu lưu và các bước triển khai.
+Phân tích cơ bản (cấu trúc URL, mô hình, nguồn tin đe doạ) không truy cập URL đích, không giải quyết chuyển hướng/link rút gọn, không đánh giá nội dung trang, DNS/tuổi miền/chứng chỉ. Ứng dụng nêu rõ các giới hạn này.
+
+### Tính năng mở rộng 2.0 và dữ liệu gửi đi
+
+- **Sandbox (tắt mặc định, app hỏi đồng ý trước khi bật):** máy chủ mở link bằng Chromium headless, đi theo chuyển hướng, chụp ảnh trang, đọc DOM và kiểm tra DNS, RDAP/WHOIS, chứng chỉ TLS. Trang đích thấy IP của máy chủ. Mọi request của trình duyệt bị chặn nếu trỏ tới loopback, mạng LAN hoặc địa chỉ metadata đám mây; khi triển khai thật vẫn nên chạy sandbox trong mạng cách ly vì DNS rebinding.
+- **Phân tích AI:** nếu đặt `LYNVERIS_GEMINI_API_KEY`, URL cùng dữ liệu kỹ thuật thu được, ảnh chụp trang (khi bật Sandbox) và ảnh người dùng tải lên để quét được gửi đến Google Gemini. Không đặt khoá thì chỉ dùng luật cục bộ.
+- **Giọng đọc:** câu cảnh báo được gửi đến dịch vụ Google Text-to-Speech (gTTS) để tạo MP3.
+- **Phòng gia đình:** ai biết mã phòng thì xem được tên thành viên và cảnh báo, nên mã phải có ít nhất 12 chữ/số; nút "Tạo mã" sinh mã ngẫu nhiên.
+- **Phản ánh cộng đồng:** chỉ hiện sau khi quản trị viên duyệt. Trang `/admin` tắt cho đến khi đặt `LYNVERIS_ADMIN_PASSCODE`. Dữ liệu mẫu (`LYNVERIS_SEED_DEMO_REPORTS=true`) chỉ dùng khi demo và được gắn nhãn "Dữ liệu mẫu". Phân tích URL có thể bỏ sót hoặc cảnh báo nhầm; không có nhãn “an toàn tuyệt đối”. [Kiến trúc và vận hành](docs/architecture.md) giải thích trạng thái kết quả, bảo mật, dữ liệu lưu và các bước triển khai.
 
 ## Cấu trúc mã nguồn
 

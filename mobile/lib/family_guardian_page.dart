@@ -62,11 +62,17 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
     super.dispose();
   }
 
+  // 10 random chars from 31 unambiguous symbols (~49 bits) so rooms cannot be guessed.
+  static const _codeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
   void _generateCode() {
     final rnd = Random.secure();
-    final digits = 1000 + rnd.nextInt(9000);
+    String part() => List.generate(
+      5,
+      (_) => _codeAlphabet[rnd.nextInt(_codeAlphabet.length)],
+    ).join();
     setState(() {
-      _codeCtrl.text = 'GD-$digits';
+      _codeCtrl.text = 'GD-${part()}-${part()}';
       _error = null;
     });
   }
@@ -74,9 +80,12 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
   Future<void> _joinRoom() async {
     final code = _codeCtrl.text.trim().toUpperCase();
     final name = _nameCtrl.text.trim();
-    if (code.length < 4 || name.length < 2) {
+    final codeChars = code.replaceAll(RegExp(r'[^A-Z0-9]'), '').length;
+    if (codeChars < 12 || name.length < 2) {
       setState(() {
-        _error = 'Hãy nhập Tên hiển thị và Mã Gia Đình (VD: GD-8899).';
+        _error =
+            'Hãy nhập Tên hiển thị và Mã Gia Đình ít nhất 12 chữ/số, '
+            'hoặc bấm "Tạo mã" (VD: GD-7KQ2M-X9TPA).';
       });
       return;
     }
@@ -197,7 +206,7 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(
                   labelText: 'Mã Phòng Gia Đình',
-                  hintText: 'VD: GD-8899',
+                  hintText: 'VD: GD-7KQ2M-X9TPA',
                   prefixIcon: Icon(Icons.key_rounded),
                 ),
               ),

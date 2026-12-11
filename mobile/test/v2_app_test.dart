@@ -181,7 +181,7 @@ void main() {
       store.onboardingDone = true;
 
       final familyDashboard = {
-        'family_code': 'GD-8899',
+        'family_code': 'GD-7KQ2M-X9TPA',
         'unread_alerts': 1,
         'members': [
           {
@@ -255,7 +255,7 @@ void main() {
             );
           }
           if (request.url.path == '/v2/family/join' ||
-              request.url.path == '/v2/family/GD-8899/dashboard') {
+              request.url.path == '/v2/family/GD-7KQ2M-X9TPA/dashboard') {
             return http.Response.bytes(
               utf8.encode(jsonEncode(familyDashboard)),
               200,
@@ -312,7 +312,7 @@ void main() {
       );
       await tester.enterText(
         find.widgetWithText(TextField, 'Mã Phòng Gia Đình'),
-        'GD-8899',
+        'GD-7KQ2M-X9TPA',
       );
       final joinBtn = find.text('Kích hoạt Phòng Bảo Vệ Gia Đình');
       await tester.ensureVisible(joinBtn);
@@ -320,7 +320,7 @@ void main() {
       await tester.tap(joinBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('GD-8899'), findsWidgets);
+      expect(find.text('GD-7KQ2M-X9TPA'), findsWidgets);
       expect(find.textContaining('Mẹ Lan'), findsWidgets);
       expect(find.textContaining('vneid-capnhat-muc2.top'), findsWidgets);
     },

@@ -107,7 +107,7 @@ ADMIN_HTML = """<!DOCTYPE html>
       </div>
     </div>
     <div class="auth-bar">
-      <input id="passcode" type="password" value="lynveris2026" placeholder="Mã quản trị (LYNVERIS_ADMIN_PASSCODE)" />
+      <input id="passcode" type="password" value="" autocomplete="current-password" placeholder="Mã quản trị (LYNVERIS_ADMIN_PASSCODE)" />
       <button class="btn-aqua" onclick="loadAll()">Kết nối & Làm mới</button>
     </div>
   </header>
@@ -253,7 +253,7 @@ ADMIN_HTML = """<!DOCTYPE html>
               <div>
                 <span class="badge b-type">${esc(typeLabel)}</span>
                 ${stBadge}
-                <strong style="margin-left:6px;">#${esc(item.report_code)}</strong>
+                <strong style="margin-left:6px;">#${esc(item.report_code)}</strong>${item.is_demo_seed ? '<span class="badge" style="margin-left:6px;">Dữ liệu mẫu</span>' : ''}
                 <span style="font-size:12px;color:var(--muted);margin-left:8px;">Người gửi: ${esc(item.reporter_alias)} · Xác nhận: ${item.confirmations}</span>
               </div>
               <div style="font-size:13px;font-weight:700;color:var(--danger);">

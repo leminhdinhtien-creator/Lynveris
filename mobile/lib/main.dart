@@ -99,6 +99,35 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  /// Sandbox is off by default: turning it on sends the link and page data to third parties,
+  /// so the user must read what is shared before it is enabled.
+  Future<void> _setSandbox(bool enabled) async {
+    if (!enabled) return widget.store.setSandboxMode(false);
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Bật mở thử trong Sandbox?'),
+        content: const Text(
+          'Máy chủ Lynveris sẽ mở đường link trong trình duyệt cô lập, đi theo '
+          'chuyển hướng, chụp ảnh trang và kiểm tra tên miền, chứng chỉ, DNS. '
+          'Trang đích sẽ thấy địa chỉ IP của máy chủ. Nếu đã cấu hình AI, ảnh '
+          'chụp và nội dung trang được gửi đến Google Gemini để phân tích.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Không bật'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Đồng ý bật'),
+          ),
+        ],
+      ),
+    );
+    if (agreed == true) await widget.store.setSandboxMode(true);
+  }
+
   int _page = 0;
   int _homeMode = 0;
   int _communityInitialSubTab = 0;
@@ -949,9 +978,7 @@ class _AppShellState extends State<AppShell> {
                 const SizedBox(height: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(11),
-                  onTap: _busy
-                      ? null
-                      : () => store.setSandboxMode(!store.enableSandbox),
+                  onTap: _busy ? null : () => _setSandbox(!store.enableSandbox),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -992,7 +1019,7 @@ class _AppShellState extends State<AppShell> {
                           child: Switch.adaptive(
                             value: store.enableSandbox,
                             activeTrackColor: brandBlue,
-                            onChanged: _busy ? null : store.setSandboxMode,
+                            onChanged: _busy ? null : _setSandbox,
                           ),
                         ),
                       ],

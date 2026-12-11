@@ -63,7 +63,7 @@ from .web_portal import WEB_PORTAL_HTML
 class DeepAnalyzeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(min_length=1, max_length=4096)
-    enable_sandbox: bool = True
+    enable_sandbox: bool = False
     use_threat_intelligence: bool = True
     family_code: str | None = Field(default=None, max_length=24)
     member_name: str | None = Field(default=None, max_length=80)
@@ -115,10 +115,12 @@ def build_v2_router() -> APIRouter:
 
     def _require_admin(request: Request, passcode: str | None):
         expected = request.app.state.settings.admin_passcode
-        if (
-            not expected
-            or not passcode
-            or not secrets.compare_digest(passcode.strip().encode(), expected.encode())
+        if not expected:
+            raise HTTPException(
+                503, "Trang quản trị đang tắt: hãy đặt LYNVERIS_ADMIN_PASSCODE trong .env."
+            )
+        if not passcode or not secrets.compare_digest(
+            passcode.strip().encode("utf-8"), expected.encode("utf-8")
         ):
             raise HTTPException(401, "Mã quản trị không chính xác.")
 

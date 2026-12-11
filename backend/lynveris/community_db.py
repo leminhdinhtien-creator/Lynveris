@@ -637,8 +637,13 @@ def moderate_report(
 
 def normalize_family_code(code: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9-]", "", (code or "").strip()).upper()
-    if len(cleaned) < 4 or len(cleaned) > 20:
-        raise ValueError("Mã Phòng Gia Đình cần từ 4 đến 20 chữ cái/số (VD: GD-8899).")
+    # Anyone who knows the code can read the room's members and alerts, so it must be
+    # hard to guess: at least 12 letters/digits (the app generates GD + 10 random chars).
+    if len(re.sub(r"[^A-Z0-9]", "", cleaned)) < 12 or len(cleaned) > 24:
+        raise ValueError(
+            "Mã Phòng Gia Đình cần ít nhất 12 chữ cái/số, tối đa 24 ký tự. "
+            'Hãy bấm "Tạo mã" để có mã ngẫu nhiên (VD: GD-7KQ2M-X9TPA).'
+        )
     return cleaned
 
 
