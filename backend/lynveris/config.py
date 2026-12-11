@@ -23,10 +23,12 @@ class Settings(BaseSettings):
     community_database_url: str = "sqlite:///./lynveris_community.db"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Empty disables the admin portal; there is deliberately no built-in default passcode.
     admin_passcode: str = ""
     sandbox_enabled: bool = True
     sandbox_timeout_seconds: float = Field(default=18.0, ge=3.0, le=45.0)
-    seed_demo_reports: bool = True
+    # Demo reports are fabricated examples; only enable for a classroom demo.
+    seed_demo_reports: bool = False
 
     @property
     def threat_configured(self) -> bool:
@@ -48,6 +50,10 @@ class Settings(BaseSettings):
             raise ValueError("Release requires explicit migrations and retention cleanup.")
         if not self.model_directory or not self.threat_configured:
             raise ValueError("Release requires a model directory and configured threat sources.")
+        if self.admin_passcode and len(self.admin_passcode) < 16:
+            raise ValueError("Release admin passcode must be at least 16 characters.")
+        if self.seed_demo_reports:
+            raise ValueError("Release must not seed demo community reports.")
         if any(not origin.startswith("https://") for origin in self.cors_origins):
             raise ValueError("Release CORS origins must use HTTPS.")
         return self

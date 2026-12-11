@@ -9,12 +9,17 @@ from PIL import Image
 from lynveris.ai_analyzer import synthesize_deep_url_verdict
 from lynveris.api import create_app
 from lynveris.config import Settings
-from lynveris.infra_inspector import SsrfBlockedError, is_public_ip, resolve_public_ips
+from lynveris.infra_inspector import (
+    SsrfBlockedError,
+    is_public_ip,
+    resolve_public_ips,
+)
 from lynveris.qr_scanner import _crc16_ccitt, parse_vietqr_emv
 from lynveris.sandbox import (
     analyze_dom_and_brands,
     detect_mobile_cloaking,
     evaluate_canary_reaction,
+    read_only_browser_route,
 )
 
 
@@ -316,19 +321,19 @@ def test_scam_message_psychology_and_family_guardian_sos_flow(tmp_path):
         j_mom = client.post(
             "/v2/family/join",
             json={
-                "family_code": "gd-2026",
+                "family_code": "gd-7kq2m-x9tpa",
                 "member_name": "Mẹ Lan",
                 "member_role": "protected",
                 "deletion_token": "mom-device-token-1234567890",
             },
         )
         assert j_mom.status_code == 200
-        assert j_mom.json()["family_code"] == "GD-2026"
+        assert j_mom.json()["family_code"] == "GD-7KQ2M-X9TPA"
 
         j_son = client.post(
             "/v2/family/join",
             json={
-                "family_code": "GD-2026",
+                "family_code": "GD-7KQ2M-X9TPA",
                 "member_name": "Minh Tiến (Con)",
                 "member_role": "guardian",
                 "deletion_token": "son-device-token-0987654321",
@@ -345,7 +350,7 @@ def test_scam_message_psychology_and_family_guardian_sos_flow(tmp_path):
                     "Mẹ ơi điện thoại con rớt nước hư rồi không gọi được, mẹ chuyển gấp 5 triệu "
                     "vào STK VietinBank 109876543210 giúp con trong vòng 15 phút nha!"
                 ),
-                "family_code": "GD-2026",
+                "family_code": "GD-7KQ2M-X9TPA",
                 "member_name": "Mẹ Lan",
             },
         )
@@ -358,7 +363,7 @@ def test_scam_message_psychology_and_family_guardian_sos_flow(tmp_path):
         assert "Cảnh báo nguy hiểm" in m_data["voice_warning"]
 
         # 3. Son's phone immediately sees the unread SOS alert in Family Dashboard!
-        dash = client.get("/v2/family/GD-2026/dashboard")
+        dash = client.get("/v2/family/GD-7KQ2M-X9TPA/dashboard")
         assert dash.status_code == 200
         d_json = dash.json()
         assert d_json["unread_alerts"] == 1
@@ -366,9 +371,9 @@ def test_scam_message_psychology_and_family_guardian_sos_flow(tmp_path):
         assert d_json["alerts"][0]["member_name"] == "Mẹ Lan"
 
         # 4. Son calls Mother and acknowledges the SOS alert
-        ack = client.post(f"/v2/family/GD-2026/ack/{alert_id}")
+        ack = client.post(f"/v2/family/GD-7KQ2M-X9TPA/ack/{alert_id}")
         assert ack.status_code == 200
-        dash2 = client.get("/v2/family/GD-2026/dashboard").json()
+        dash2 = client.get("/v2/family/GD-7KQ2M-X9TPA/dashboard").json()
         assert dash2["unread_alerts"] == 0
 
         # 5. Unaccented GSM-7 carrier SMS ("khong dau") is also detected accurately
@@ -425,3 +430,63 @@ def test_natural_voice_script_and_dom_business_contacts():
     assert "info@example.vn" in contacts["emails"]
     assert contacts["has_same_domain_email"] is True
     assert contacts["has_privacy_or_terms"] is True
+
+
+class _FakeRoute:
+    def __init__(self, url, method="GET"):
+        self.request = type("Req", (), {"url": url, "method": method})()
+        self.outcome = None
+
+    def abort(self):
+        self.outcome = "abort"
+
+    def continue_(self):
+        self.outcome = "continue"
+
+
+def is_safe_browser_url(url: str) -> bool:
+    route = _FakeRoute(url)
+    read_only_browser_route()(route)
+    return route.outcome == "continue"
+
+
+def test_browser_guard_blocks_internal_targets_for_every_sandbox_request():
+    for blocked in (
+        "http://127.0.0.1:8000/admin/api/reports",
+        "http://192.168.1.1/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[::1]/",
+        "http://2130706433/",
+        "http://localhost:8000/",
+        "http://printer.local/",
+        "file:///C:/Windows/win.ini",
+    ):
+        assert is_safe_browser_url(blocked) is False, blocked
+    assert is_safe_browser_url("https://8.8.8.8/") is True
+    assert is_safe_browser_url("data:text/html,hi") is True
+
+
+def test_admin_portal_is_disabled_without_configured_passcode(tmp_path):
+    app = create_app(
+        Settings(
+            _env_file=None,
+            database_url=f"sqlite:///{tmp_path}/v2.db",
+            community_database_url=f"sqlite:///{tmp_path}/v2_comm.db",
+            sandbox_enabled=False,
+        )
+    )
+    with TestClient(app) as client:
+        res = client.get("/admin/api/reports", headers={"X-Admin-Passcode": "lynveris2026"})
+        assert res.status_code == 503
+        # Demo reports are opt-in, so a default install shows no fabricated reports.
+        assert client.get("/v2/reports").json()["items"] == []
+
+
+def test_family_room_rejects_short_guessable_codes(tmp_path):
+    with TestClient(make_v2_app(tmp_path)) as client:
+        weak = client.post(
+            "/v2/family/join",
+            json={"family_code": "GD-8899", "member_name": "Mẹ Lan", "member_role": "protected"},
+        )
+        assert weak.status_code == 422
+        assert client.get("/v2/family/GD-8899/dashboard").status_code == 422

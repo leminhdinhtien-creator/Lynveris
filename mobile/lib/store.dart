@@ -28,7 +28,7 @@ class AppStore extends ChangeNotifier {
   bool onboardingDone = false,
       saveHistory = false,
       useThreat = false,
-      enableSandbox = true,
+      enableSandbox = false,
       voiceAlertEnabled = true,
       researchConsent = false;
   double textScale = 1;
@@ -48,7 +48,7 @@ class AppStore extends ChangeNotifier {
           jsonDecode(await storage.read('settings') ?? '{}') as Map;
       onboardingDone = settings['onboarding'] == true;
       saveHistory = settings['history'] == true;
-      enableSandbox = settings['sandbox'] != false;
+      enableSandbox = settings['sandbox'] == true;
       voiceAlertEnabled = settings['voiceAlert'] != false;
       familyCode = (settings['familyCode'] as String?) ?? '';
       familyMemberName = (settings['familyMemberName'] as String?) ?? '';

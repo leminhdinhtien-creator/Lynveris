@@ -187,7 +187,7 @@ class _VerifiedWarningsFeedState extends State<_VerifiedWarningsFeed> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
               Text(
-                '#${full['report_code']} · ${full['scam_category']}',
+                '${full['is_demo_seed'] == true ? 'DỮ LIỆU MẪU · ' : ''}#${full['report_code']} · ${full['scam_category']}',
                 style: const TextStyle(
                   color: teal,
                   fontWeight: FontWeight.w800,
@@ -405,7 +405,7 @@ class _VerifiedWarningsFeedState extends State<_VerifiedWarningsFeed> {
                         children: [
                           _TypePill('${item['target_type']}'),
                           Text(
-                            '#${item['report_code']} · ${item['confirmations']} xác nhận',
+                            '${item['is_demo_seed'] == true ? 'Dữ liệu mẫu · ' : ''}#${item['report_code']} · ${item['confirmations']} xác nhận',
                             style: const TextStyle(
                               color: muted,
                               fontSize: 12,
@@ -808,7 +808,7 @@ class _MySubmittedReportsViewState extends State<_MySubmittedReportsView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '#${item['report_code']}',
+                          '${item['is_demo_seed'] == true ? 'Dữ liệu mẫu · ' : ''}#${item['report_code']}',
                           style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                         _StatusBadge('${item['status']}'),
