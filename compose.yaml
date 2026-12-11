@@ -33,6 +33,7 @@ services:
     env_file: .env
     environment:
       LYNVERIS_DATABASE_URL: postgresql+psycopg://lynveris:${POSTGRES_PASSWORD}@db:5432/lynveris
+      LYNVERIS_COMMUNITY_DATABASE_URL: postgresql+psycopg://lynveris:${POSTGRES_PASSWORD}@db:5432/lynveris
       LYNVERIS_AUTO_CREATE_DEV_DATABASE: "false"
     ports:
       - "127.0.0.1:8000:8000"
