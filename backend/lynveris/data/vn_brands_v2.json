@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-04.1",
+  "version": "2026-12-12.1",
   "purpose": "Vietnamese and global brand signatures for DOM content vs. registered domain impersonation detection and NAPAS VietQR bank BIN lookup.",
   "brands": [
     {
@@ -132,7 +132,7 @@
       "name": "Google",
       "tokens": ["google", "gmail"],
       "keywords": ["đăng nhập bằng google", "sign in - google accounts"],
-      "domains": ["google.com", "google.com.vn", "youtube.com", "gmail.com"]
+      "domains": ["google.com", "google.com.vn", "youtube.com", "gmail.com", "forms.gle"]
     },
     {
       "name": "Microsoft",
@@ -150,7 +150,7 @@
       "name": "Viettel / Viettel Post",
       "tokens": ["viettel", "viettelpost"],
       "keywords": ["viettel telecom", "viettel post", "my viettel", "đổi điểm viettel++"],
-      "domains": ["viettel.vn", "vietteltelecom.vn", "viettelpost.com.vn"]
+      "domains": ["viettel.vn", "vietteltelecom.vn", "viettelpost.com.vn", "viettelmoney.vn", "viettelpay.vn"]
     },
     {
       "name": "VNPost / Bưu điện Việt Nam",
@@ -162,7 +162,7 @@
       "name": "EVN - Điện lực Việt Nam",
       "tokens": ["evn"],
       "keywords": ["tập đoàn điện lực việt nam", "thanh toán tiền điện evn"],
-      "domains": ["evn.com.vn"]
+      "domains": ["evn.com.vn", "evnhcmc.vn", "evnhanoi.vn", "evnspc.vn", "evnnpc.vn", "evncpc.vn"]
     },
     {
       "name": "Discord",
@@ -247,8 +247,240 @@
       "tokens": ["cloudflare"],
       "keywords": ["cloudflare"],
       "domains": ["cloudflare.com"]
+    },
+    {
+      "name": "HDBank",
+      "tokens": ["hdbank"],
+      "keywords": ["ngân hàng tmcp phát triển tp.hcm", "hdbank"],
+      "domains": ["hdbank.com.vn"]
+    },
+    {
+      "name": "SHB",
+      "tokens": ["shb"],
+      "keywords": ["ngân hàng tmcp sài gòn - hà nội", "ngân hàng shb"],
+      "domains": ["shb.com.vn"]
+    },
+    {
+      "name": "MSB",
+      "tokens": ["msb"],
+      "keywords": ["ngân hàng tmcp hàng hải việt nam", "ngân hàng msb"],
+      "domains": ["msb.com.vn"]
+    },
+    {
+      "name": "LPBank",
+      "tokens": ["lpbank"],
+      "keywords": ["ngân hàng tmcp lộc phát việt nam", "lpbank"],
+      "domains": ["lpbank.com.vn"]
+    },
+    {
+      "name": "SeABank",
+      "tokens": ["seabank"],
+      "keywords": ["ngân hàng tmcp đông nam á", "seabank"],
+      "domains": ["seabank.com.vn"]
+    },
+    {
+      "name": "Eximbank",
+      "tokens": ["eximbank"],
+      "keywords": ["ngân hàng tmcp xuất nhập khẩu việt nam", "eximbank"],
+      "domains": ["eximbank.com.vn"]
+    },
+    {
+      "name": "OCB",
+      "tokens": ["ocb"],
+      "keywords": ["ngân hàng tmcp phương đông", "ngân hàng ocb"],
+      "domains": ["ocb.com.vn"]
+    },
+    {
+      "name": "PVcomBank",
+      "tokens": ["pvcombank"],
+      "keywords": ["ngân hàng tmcp đại chúng việt nam", "pvcombank"],
+      "domains": ["pvcombank.com.vn"]
+    },
+    {
+      "name": "Nam A Bank",
+      "tokens": ["namabank"],
+      "keywords": ["ngân hàng tmcp nam á", "nam a bank"],
+      "domains": ["namabank.com.vn"]
+    },
+    {
+      "name": "ABBANK",
+      "tokens": ["abbank"],
+      "keywords": ["ngân hàng tmcp an bình", "abbank"],
+      "domains": ["abbank.vn"]
+    },
+    {
+      "name": "Kienlongbank",
+      "tokens": ["kienlongbank"],
+      "keywords": ["ngân hàng tmcp kiên long", "kienlongbank"],
+      "domains": ["kienlongbank.com"]
+    },
+    {
+      "name": "Cake by VPBank",
+      "tokens": ["cakebank"],
+      "keywords": ["ngân hàng số cake", "cake by vpbank"],
+      "domains": ["cake.vn"]
+    },
+    {
+      "name": "Timo",
+      "tokens": ["timo"],
+      "keywords": ["ngân hàng số timo", "timo digital bank"],
+      "domains": ["timo.vn"]
+    },
+    {
+      "name": "VNPAY",
+      "tokens": ["vnpay"],
+      "keywords": ["cổng thanh toán vnpay", "vnpay qr"],
+      "domains": ["vnpay.vn"]
+    },
+    {
+      "name": "VNPT / VinaPhone",
+      "tokens": ["vnpt", "vinaphone"],
+      "keywords": ["tập đoàn bưu chính viễn thông việt nam", "nhà mạng vinaphone"],
+      "domains": ["vnpt.vn", "vinaphone.com.vn"]
+    },
+    {
+      "name": "MobiFone",
+      "tokens": ["mobifone"],
+      "keywords": ["tổng công ty viễn thông mobifone", "nhà mạng mobifone"],
+      "domains": ["mobifone.vn"]
+    },
+    {
+      "name": "Grab",
+      "tokens": ["grab"],
+      "keywords": ["grab việt nam", "grabfood", "grabpay"],
+      "domains": ["grab.com"]
+    },
+    {
+      "name": "Giao Hàng Nhanh (GHN)",
+      "tokens": ["ghn"],
+      "keywords": ["giao hàng nhanh", "ghn express"],
+      "domains": ["ghn.vn"]
+    },
+    {
+      "name": "Giao Hàng Tiết Kiệm (GHTK)",
+      "tokens": ["ghtk"],
+      "keywords": ["giao hàng tiết kiệm"],
+      "domains": ["ghtk.vn"]
+    },
+    {
+      "name": "J&T Express",
+      "tokens": ["jtexpress"],
+      "keywords": ["j&t express việt nam"],
+      "domains": ["jtexpress.vn"]
+    },
+    {
+      "name": "Thế Giới Di Động / Điện Máy Xanh",
+      "tokens": ["thegioididong", "dienmayxanh"],
+      "keywords": ["thế giới di động", "điện máy xanh"],
+      "domains": ["thegioididong.com", "dienmayxanh.com"]
+    },
+    {
+      "name": "CellphoneS",
+      "tokens": ["cellphones"],
+      "keywords": ["hệ thống bán lẻ cellphones"],
+      "domains": ["cellphones.com.vn"]
+    },
+    {
+      "name": "Vietnam Airlines",
+      "tokens": ["vietnamairlines"],
+      "keywords": ["tổng công ty hàng không việt nam", "vietnam airlines"],
+      "domains": ["vietnamairlines.com"]
+    },
+    {
+      "name": "Vietjet Air",
+      "tokens": ["vietjet", "vietjetair"],
+      "keywords": ["hãng hàng không vietjet", "vietjet air"],
+      "domains": ["vietjetair.com"]
+    },
+    {
+      "name": "Cổng thông tin Chính phủ",
+      "tokens": ["chinhphu", "baochinhphu"],
+      "keywords": ["cổng thông tin điện tử chính phủ", "báo điện tử chính phủ"],
+      "domains": ["chinhphu.vn", "baochinhphu.vn"]
+    },
+    {
+      "name": "Báo Dân trí",
+      "tokens": ["dantri"],
+      "keywords": ["báo dân trí"],
+      "domains": ["dantri.com.vn"]
+    },
+    {
+      "name": "Báo Thanh Niên",
+      "tokens": ["thanhnien"],
+      "keywords": ["báo thanh niên"],
+      "domains": ["thanhnien.vn"]
+    },
+    {
+      "name": "VietNamNet",
+      "tokens": ["vietnamnet"],
+      "keywords": ["báo vietnamnet"],
+      "domains": ["vietnamnet.vn"]
+    },
+    {
+      "name": "Znews",
+      "tokens": ["znews", "zingnews"],
+      "keywords": ["báo znews", "zing news"],
+      "domains": ["znews.vn", "zingnews.vn"]
+    },
+    {
+      "name": "VTV",
+      "tokens": ["vtv"],
+      "keywords": ["đài truyền hình việt nam"],
+      "domains": ["vtv.vn"]
+    },
+    {
+      "name": "Bảo Việt",
+      "tokens": ["baoviet"],
+      "keywords": ["tập đoàn bảo việt", "bảo hiểm bảo việt"],
+      "domains": ["baoviet.com.vn"]
+    },
+    {
+      "name": "Instagram",
+      "tokens": ["instagram"],
+      "keywords": ["instagram"],
+      "domains": ["instagram.com"]
+    },
+    {
+      "name": "WhatsApp",
+      "tokens": ["whatsapp"],
+      "keywords": ["whatsapp"],
+      "domains": ["whatsapp.com"]
+    },
+    {
+      "name": "Amazon",
+      "tokens": ["amazon"],
+      "keywords": ["amazon.com"],
+      "domains": ["amazon.com"]
+    },
+    {
+      "name": "Binance",
+      "tokens": ["binance"],
+      "keywords": ["sàn binance", "binance exchange"],
+      "domains": ["binance.com"]
     }
   ],
+  "user_content_hosts": {
+    "purpose": "Hosts of an official organisation where anyone can publish pages, forms, files or profiles. Matching one proves the platform, not the author, so Lynveris never shows it as a verified official site. A leading '=' matches that exact host only; otherwise the host and its subdomains match.",
+    "hosts": [
+      "docs.google.com", "sites.google.com", "drive.google.com", "script.google.com", "forms.gle",
+      "groups.google.com", "github.io", "gist.github.com",
+      "=facebook.com", "=www.facebook.com", "=m.facebook.com", "=web.facebook.com", "fb.com",
+      "=zalo.me", "t.me", "tiktok.com", "youtube.com", "youtu.be", "linkedin.com",
+      "discord.gg", "=discord.com", "instagram.com", "forms.office.com", "forms.microsoft.com",
+      "onedrive.live.com", "sharepoint.com"
+    ]
+  },
+  "free_hosting_suffixes": {
+    "purpose": "Free website builders and app hosting where a page can be published in minutes without verifying identity; widely abused for phishing kits. A match is a caution signal, not proof.",
+    "suffixes": [
+      "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
+      "glitch.me", "weebly.com", "wixsite.com", "000webhostapp.com", "blogspot.com",
+      "wordpress.com", "github.io", "framer.website", "webflow.io", "repl.co", "replit.app",
+      "onrender.com", "herokuapp.com", "ngrok-free.app", "ngrok.io", "trycloudflare.com",
+      "translate.goog", "storage.googleapis.com", "firebasestorage.googleapis.com",
+      "googleusercontent.com", "ipfs.io", "dweb.link", "my.canva.site", "sites.google.com"
+    ]
+  },
   "bank_bins": {
     "970436": "Vietcombank",
     "970418": "BIDV",

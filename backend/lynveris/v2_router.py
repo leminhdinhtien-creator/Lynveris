@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import __version__
 from .admin_ui import ADMIN_HTML
 from .ai_analyzer import (
     analyze_screenshot_and_qr,
@@ -52,6 +53,7 @@ from .multi_intel import run_multi_source_intel
 from .qr_scanner import BANK_BINS, sanitize_and_compress_image
 from .sandbox import get_sandbox_video_bytes, run_sandbox_inspection
 from .schemas import ThreatResult, UrlInfo
+from .scoring import verdict_for_score
 from .urls import UrlError, inspect_url, parse_url
 from .voice_tts import (
     build_natural_url_voice_warning,
@@ -110,6 +112,16 @@ def _url_info_dict(parsed) -> dict:
     return UrlInfo(**{k: getattr(parsed, k) for k in UrlInfo.model_fields}).model_dump()
 
 
+# Each sandbox run starts headless Chromium (two contexts, ~300-500 MB). Bound how many run at
+# once so a burst of checks queues instead of exhausting RAM on a small server or laptop.
+_SANDBOX_SLOTS = asyncio.Semaphore(2)
+
+
+async def _bounded_sandbox(url: str, timeout_sec: float) -> dict:
+    async with _SANDBOX_SLOTS:
+        return await run_sandbox_inspection(url, enable_browser=True, timeout_sec=timeout_sec)
+
+
 def build_v2_router() -> APIRouter:
     router = APIRouter()
 
@@ -143,7 +155,7 @@ def build_v2_router() -> APIRouter:
             "stats"
         ]
         return {
-            "version": "2.0.0",
+            "version": __version__,
             "sandbox_enabled": settings.sandbox_enabled,
             "ml_model": "ready" if model.pipeline is not None else "unavailable",
             "threat_configured": settings.threat_configured,
@@ -178,11 +190,7 @@ def build_v2_router() -> APIRouter:
 
         use_sb = payload.enable_sandbox and settings.sandbox_enabled
         sandbox_task = (
-            run_sandbox_inspection(
-                p_init.fetch_url,
-                enable_browser=True,
-                timeout_sec=settings.sandbox_timeout_seconds,
-            )
+            _bounded_sandbox(p_init.fetch_url, settings.sandbox_timeout_seconds)
             if use_sb
             else asyncio.sleep(
                 0,
@@ -257,7 +265,7 @@ def build_v2_router() -> APIRouter:
             threat_result=active_threat,
             model_result=pred_final,
             community_result=active_comm,
-            network_enabled=use_sb,
+            network_enabled=payload.use_threat_intelligence,
         )
         url_feat_dict = extract_url_features(p_final.original)
 
@@ -292,28 +300,35 @@ def build_v2_router() -> APIRouter:
         if payload.message_context and len(payload.message_context.strip()) >= 12:
             try:
                 msg_res = await run_in_threadpool(
-                    analyze_scam_message, payload.message_context, comm_eng
+                    analyze_scam_message, payload.message_context, comm_eng, model
                 )
                 msg_score = int(msg_res.get("risk_score") or 0)
-                if msg_score > synthesis["risk_score"] and not (
-                    (sandbox_res.get("dom") or {}).get("verified_official_brand")
-                ):
+                # A scam story around a genuine link is still a scam (e.g. "log in to the real
+                # bank site and read me the OTP"), so the message can raise the score even for
+                # an official domain; verdict and title are recomputed from the same thresholds.
+                if msg_score > synthesis["risk_score"]:
                     synthesis["risk_score"] = msg_score
                     synthesis["risk_score_10"] = max(1, min(10, round(msg_score / 10)))
-                    if msg_score >= 70:
-                        synthesis["verdict"] = "high"
+                    new_verdict, new_title = verdict_for_score(msg_score)
+                    if new_verdict != synthesis["verdict"]:
+                        synthesis["verdict"] = new_verdict
                         synthesis["verdict_title"] = (
-                            msg_res.get("verdict_title") or "Nguy cơ lừa đảo cao"
-                        )
+                            msg_res.get("verdict_title") if new_verdict == "high" else new_title
+                        ) or new_title
                         synthesis["ai_headline"] = msg_res.get("advice") or synthesis["ai_headline"]
                 for tac in (msg_res.get("tactics") or [])[:3]:
                     t_title = tac.get("title") or "Dấu hiệu thao túng tâm lý trong tin nhắn"
+                    evidence = tac.get("evidence") or ""
                     synthesis["reasons"].insert(
                         0,
                         {
                             "level": "danger" if msg_score >= 65 else "warning",
                             "title": f"Tin nhắn đi kèm: {t_title}",
-                            "detail": tac.get("detail") or "",
+                            "detail": (
+                                f'Trích tin nhắn: "{evidence}". {tac.get("advice") or ""}'.strip()
+                                if evidence
+                                else tac.get("advice") or ""
+                            ),
                             "layer": "sms_nlp",
                         },
                     )
@@ -328,6 +343,8 @@ def build_v2_router() -> APIRouter:
             sandbox=sandbox_res,
             community=active_comm,
             multi_intel=multi_intel_res,
+            verified_brand=synthesis.get("verified_brand"),
+            hosted_platform=synthesis.get("hosted_platform"),
         )
 
         domain_history = await run_in_threadpool(
@@ -374,6 +391,8 @@ def build_v2_router() -> APIRouter:
             "ai_explanation": synthesis["ai_explanation"],
             "ai_bullets": synthesis["ai_bullets"],
             "ai_tactics": synthesis["ai_tactics"],
+            "verified_brand": synthesis.get("verified_brand"),
+            "hosted_platform": synthesis.get("hosted_platform"),
             "domain_history": domain_history,
             "reasons": synthesis["reasons"],
             "initial_url": _url_info_dict(p_init),
@@ -428,7 +447,9 @@ def build_v2_router() -> APIRouter:
     async def analyze_message_endpoint(payload: MessageAnalyzeRequest, request: Request):
         comm_eng = request.app.state.community_engine
         try:
-            res = await run_in_threadpool(analyze_scam_message, payload.message, comm_eng)
+            res = await run_in_threadpool(
+                analyze_scam_message, payload.message, comm_eng, request.app.state.model
+            )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 

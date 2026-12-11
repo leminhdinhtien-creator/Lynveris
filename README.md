@@ -45,6 +45,8 @@ Cài Chromium với `python -m playwright install chromium` trong môi trường
 
 Trang quản trị `/admin` dùng `LYNVERIS_ADMIN_PASSCODE` từ môi trường backend. Mã quản trị do người vận hành đặt trong cấu hình riêng.
 
+[Bộ chấm điểm v2](docs/v2-engine.md) mô tả cách các lớp kết hợp, ngưỡng kết luận, trạng thái nguồn tin và cách thêm ngân hàng, tổ chức hay kịch bản lừa đảo mới. Chạy `scripts/eval_v2_live.py` trên backend đang chạy để đánh giá bằng link và tin nhắn thật.
+
 ## PostgreSQL đã cài trên Windows
 
 Với database `lynveris` đã tạo trên `127.0.0.1:5432`, chạy `python scripts/configure_local_postgres.py` bằng Python của `.venv`. Cửa sổ local nhận mật khẩu quản trị bằng ô che ký tự; mật khẩu đó chỉ ở bộ nhớ. Công cụ chạy Alembic bằng kết nối quản trị, tạo một role ứng dụng riêng với CONNECT/USAGE/SELECT/INSERT/DELETE và ghi `.env` bị gitignore, giới hạn ACL cho tài khoản Windows hiện tại và SYSTEM. Không reset schema, sửa pg_hba hoặc thay mật khẩu role có sẵn. Nếu đã có `.env`, công cụ dừng để đối chiếu, không ghi đè.

@@ -5,7 +5,10 @@ import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from .brand_registry import free_hosting_suffix, is_trusted_host, lure_token_in_host, match_brand
 from .community_db import lookup_entity
+from .scoring import verdict_for_score
+from .urls import UrlError, inspect_url, parse_url
 
 
 def _strip_vn_accents(value: str) -> str:
@@ -42,6 +45,7 @@ SCAM_ARCHETYPES = [
         "weight": 58,
         "patterns": [
             r"(tài\s*khoản|thẻ\s*ngân\s*hàng|digibank|smartbanking).{0,55}(tạm\s*khóa|bị\s*khóa|đăng\s*nhập\s*lạ|trừ\s*phí|hủy\s*dịch\s*vụ)",
+            r"(tài\s*khoản|thẻ|ngân\s*hàng).{0,40}(đăng\s*nhập|truy\s*cập|giao\s*dịch).{0,30}(thiết\s*bị\s*lạ|bất\s*thường|nước\s*ngoài)",
             r"(cung\s*cấp|nhập|gửi|đọc).{0,30}(mã\s*otp|smart\s*otp|mật\s*khẩu|mã\s*xác\s*thực|số\s*cvv)",
             r"điểm\s*thưởng\s*sắp\s*hết\s*hạn.{0,50}(đổi\s*quà|nhận\s*quà)",
         ],
@@ -69,16 +73,104 @@ SCAM_ARCHETYPES = [
     {
         "code": "prize_scholarship_delivery",
         "title": "Dụ đóng phí trước để nhận Học bổng / Trúng thưởng / Bưu phẩm",
-        "weight": 48,
+        "weight": 62,
         "patterns": [
-            r"(trúng\s*thưởng|nhận\s*học\s*bổng|quà\s*tặng\s*quốc\s*tế|bưu\s*phẩm\s*hải\s*quan).{0,70}(đóng\s*phí|phí\s*hồ\s*sơ|phí\s*thông\s*quan|chứng\s*minh\s*tài\s*chính|chuyển\s*cọc)",
+            r"(trúng\s*thưởng|trúng\s*giải|quà\s*tặng|tri\s*ân\s*khách\s*hàng|vòng\s*quay|nhận\s*thưởng|giải\s*thưởng|"
+            r"học\s*bổng|bưu\s*phẩm|kiện\s*hàng\s*quốc\s*tế).{0,90}"
+            r"(đóng\s*phí|nộp\s*phí|chuyển\s*phí|thanh\s*toán\s*phí|phí\s*(nhận|hồ\s*sơ|thông\s*quan|vận\s*chuyển|kích\s*hoạt|giải\s*ngân|làm\s*thủ\s*tục)|"
+            r"thuế\s*thu\s*nhập|chuyển\s*(khoản\s*)?trước|chuyển\s*cọc|đặt\s*cọc|chứng\s*minh\s*tài\s*chính)",
         ],
-        "advice": "Mọi thông báo nhận học bổng, quà tặng hay đơn hàng bắt chuyển tiền 'phí giải ngân / phí hồ sơ' vào tài khoản cá nhân đều là lừa đảo.",
+        "advice": "Mọi thông báo nhận học bổng, quà tặng hay giải thưởng bắt chuyển tiền 'phí nhận thưởng / phí hồ sơ / thuế' trước đều là lừa đảo.",
+    },
+    {
+        "code": "electricity_cut",
+        "title": "Giả danh Điện lực dọa cắt điện để thu tiền",
+        "weight": 52,
+        "patterns": [
+            r"(điện\s*lực|evn|tiền\s*điện|hóa\s*đơn\s*điện).{0,90}(cắt\s*điện|ngừng\s*cấp\s*điện|tạm\s*ngưng\s*cấp\s*điện|quá\s*hạn|nợ\s*cước|chưa\s*thanh\s*toán)"
+            r".{0,90}(chuyển\s*khoản|thanh\s*toán\s*(ngay|gấp|qua)|liên\s*hệ\s*(số|sđt|zalo|ngay)|bấm\s*vào|truy\s*cập|tải\s*(app|ứng\s*dụng)|http|kết\s*bạn)",
+        ],
+        "advice": "Điện lực không gọi điện hay nhắn tin bắt chuyển khoản gấp để khỏi bị cắt điện. Hãy tra hóa đơn trong ứng dụng EVN chính thức hoặc gọi tổng đài 19001006 / 19009000.",
+    },
+    {
+        "code": "delivery_fee",
+        "title": "Giả danh shipper / bưu cục đòi phí giao hàng qua link",
+        "weight": 46,
+        "patterns": [
+            r"(đơn\s*hàng|bưu\s*kiện|kiện\s*hàng|shipper|giao\s*hàng|bưu\s*cục).{0,80}"
+            r"(phí\s*(ship|giao|lưu\s*kho|vận\s*chuyển|hải\s*quan)|thanh\s*toán\s*(trước|thêm)|cập\s*nhật\s*(lại\s*)?địa\s*chỉ|giao\s*(hàng\s*)?không\s*thành\s*công)"
+            r".{0,80}(link|bấm|truy\s*cập|chuyển\s*khoản|http|\.(com|vn|top|xyz|cc|info))",
+        ],
+        "advice": "Chỉ thanh toán đơn hàng trong ứng dụng mua sắm hoặc khi nhận hàng. Shipper thật không gửi link bắt cập nhật địa chỉ hay trả 'phí lưu kho'.",
+    },
+    {
+        "code": "investment_crypto",
+        "title": "Mời đầu tư / tiền ảo cam kết lợi nhuận cao",
+        "weight": 50,
+        "patterns": [
+            r"(đầu\s*tư|chứng\s*khoán|tiền\s*ảo|tiền\s*số|crypto|usdt|forex|sàn\s*giao\s*dịch|nhóm\s*kín|mã\s*cổ\s*phiếu).{0,90}"
+            r"(lợi\s*nhuận|lãi\s*suất\s*cao|cam\s*kết|x2|x3|nhân\s*đôi|hoa\s*hồng|chuyên\s*gia|thầy\s*dạy|hoàn\s*vốn|không\s*rủi\s*ro)",
+        ],
+        "advice": "Không ai cam kết lợi nhuận chắc chắn. Nhóm kín 'chuyên gia' và sàn lạ thường cho rút lãi nhỏ rồi chiếm toàn bộ tiền nạp.",
+    },
+    {
+        "code": "loan_fee",
+        "title": "Cho vay online bắt đóng phí trước khi giải ngân",
+        "weight": 54,
+        "patterns": [
+            r"(vay\s*(tiền|online|nhanh|tín\s*chấp|tiêu\s*dùng|\d)|hồ\s*sơ\s*vay|giải\s*ngân|hỗ\s*trợ\s*vốn|khoản\s*vay).{0,90}"
+            r"(phí\s*(bảo\s*hiểm|hồ\s*sơ|giải\s*ngân|xác\s*minh|duyệt)|đóng\s*trước|nộp\s*trước|chuyển\s*trước|chứng\s*minh\s*thu\s*nhập|"
+            r"sai\s*số\s*tài\s*khoản|đóng\s*băng|mở\s*khóa\s*khoản\s*vay)",
+            r"(đóng|nộp|chuyển)\s*(trước\s*)?(phí|tiền)\s*(bảo\s*hiểm|hồ\s*sơ|xác\s*minh|duyệt|giải\s*ngân)?.{0,60}(khoản\s*vay|giải\s*ngân|hồ\s*sơ\s*vay)",
+        ],
+        "advice": "Công ty tài chính hợp pháp không thu phí trước khi giải ngân. Yêu cầu 'đóng phí bảo hiểm / mở băng khoản vay' là lừa đảo.",
+    },
+    {
+        "code": "sim_lock",
+        "title": "Giả danh nhà mạng dọa khóa SIM / đòi chuẩn hóa thông tin",
+        "weight": 44,
+        "patterns": [
+            r"(sim|thuê\s*bao|nhà\s*mạng|viettel|vinaphone|mobifone|vietnamobile).{0,80}"
+            r"(khóa\s*(2|hai)\s*chiều|bị\s*khóa|chuẩn\s*hóa\s*thông\s*tin|thu\s*hồi\s*(số|sim)|nâng\s*cấp\s*(lên\s*)?(4g|5g|esim)|đổi\s*sim)",
+        ],
+        "advice": "Nhà mạng không yêu cầu đọc mã OTP hay cài ứng dụng lạ qua cuộc gọi. Hãy tự ra cửa hàng hoặc dùng ứng dụng chính thức của nhà mạng.",
+    },
+    {
+        "code": "account_takeover_code",
+        "title": "Xin mã xác nhận để chiếm tài khoản Zalo / Facebook",
+        "weight": 64,
+        "patterns": [
+            r"(gửi|đọc|cho|chụp|nhắn)\s*(lại\s*)?(giúp\s*)?(mình|em|anh|chị|tôi|cháu|con)?\s*(cái\s*)?"
+            r"(mã|code)\s*(\d\s*số|xác\s*nhận|vừa\s*(gửi|nhắn|nhận|về)|kích\s*hoạt|zalo|facebook|đăng\s*nhập)",
+        ],
+        "advice": "Không bao giờ đọc hoặc chụp gửi mã xác nhận cho người khác, kể cả bạn bè: kẻ gian dùng mã này chiếm tài khoản rồi lừa người thân của bạn.",
+    },
+    {
+        "code": "tax_insurance_refund",
+        "title": "Giả danh cơ quan Thuế / BHXH hoàn tiền qua ứng dụng lạ",
+        "weight": 52,
+        "patterns": [
+            r"(hoàn\s*thuế|quyết\s*toán\s*thuế|hoàn\s*tiền\s*bảo\s*hiểm|trợ\s*cấp|bhxh\s*một\s*lần|chi\s*trả\s*bảo\s*hiểm).{0,90}"
+            r"(cài\s*đặt|tải\s*(app|ứng\s*dụng)|bấm\s*vào|truy\s*cập|link|kết\s*bạn\s*zalo|cung\s*cấp|đăng\s*nhập)",
+        ],
+        "advice": "Cơ quan Thuế và BHXH không gửi link hay yêu cầu cài ứng dụng qua Zalo/SMS để hoàn tiền. Chỉ dùng ứng dụng eTax Mobile / VssID tải từ kho chính thức.",
     },
 ]
 
+# "KHÔNG cung cấp mã OTP cho bất kỳ ai" is the bank's own warning, not a request. A match is
+# ignored when one of these words sits just before it (accented or not).
+_NEGATION_BEFORE = re.compile(
+    r"\b(không|khong|đừng|dung|chớ|ko|k|never|not|don't|dont)(\s+(bao\s*giờ|bao\s*gio|được|duoc|nên|nen|hề|he))?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_negated(text: str, start: int) -> bool:
+    return bool(_NEGATION_BEFORE.search(text[max(0, start - 24) : start]))
+
+
 URGENCY_CUES_RAW = (
-    r"(ngay\s*lập\s*tức|ngay\s*hôm\s*nay|trong\s*vòng\s*\d+\s*(phút|giờ)|khẩn\s*cấp|thông\s*báo\s*khẩn|gấp\s*lắm|"
+    r"(ngay\s*lập\s*tức|ngay\s*hôm\s*nay|trong\s*(vòng\s*)?\d+\s*(phút|giờ|tiếng)|khẩn\s*cấp|thông\s*báo\s*khẩn|gấp\s*lắm|"
     r"không\s*được\s*nói\s*với\s*ai|giữ\s*bí\s*mật|hết\s*hạn\s*hôm\s*nay)"
 )
 URGENCY_CUES = re.compile(URGENCY_CUES_RAW, re.IGNORECASE)
@@ -129,7 +221,52 @@ def extract_message_entities(text: str) -> dict:
     }
 
 
-def analyze_scam_message(text: str, community_engine) -> dict:
+def assess_message_urls(urls: list[str], model=None) -> list[dict]:
+    """Offline check of links found in a message: look-alike host, brand lure, free hosting, ML.
+
+    Uses only the URL text (no network), so it is safe to run on every message.
+    """
+    results: list[dict] = []
+    for raw in urls:
+        try:
+            parsed = parse_url(raw)
+        except UrlError:
+            continue
+        host = parsed.hostname
+        brand = match_brand(host)
+        strong = [s.title for s in inspect_url(parsed).signals if s.severity == "strong"]
+        lure = lure_token_in_host(host)
+        free_host = free_hosting_suffix(host)
+        ml_alert = False
+        if model is not None and not is_trusted_host(host):
+            try:
+                prediction = model.predict(parsed.original)
+                ml_alert = bool(getattr(prediction, "alert", False))
+            except Exception:
+                ml_alert = False
+        if lure or strong:
+            level = "danger"
+        elif free_host or ml_alert:
+            level = "warning"
+        else:
+            level = "info"
+        results.append(
+            {
+                "url": parsed.original,
+                "hostname": host,
+                "official_brand": brand.name if (brand and not brand.user_content) else None,
+                "user_content_platform": brand.name if (brand and brand.user_content) else None,
+                "lure_token": lure,
+                "strong_signals": strong[:3],
+                "free_hosting": free_host,
+                "ml_alert": ml_alert,
+                "level": level,
+            }
+        )
+    return results
+
+
+def analyze_scam_message(text: str, community_engine, model=None) -> dict:
     """Analyze a Vietnamese SMS/Zalo/chat message for psychological manipulation & scam entities."""
     cleaned = unicodedata.normalize("NFC", (text or "").strip())
     if not cleaned:
@@ -141,27 +278,36 @@ def analyze_scam_message(text: str, community_engine) -> dict:
     primary_advice = "Luôn gọi điện thoại trực tiếp qua số đã lưu sẵn để xác minh trước khi chuyển tiền hoặc gửi mã OTP."
 
     for arch in SCAM_ARCHETYPES:
+        matched_patterns = 0
         for pat in arch["patterns"]:
             match = re.search(pat, cleaned, flags=re.IGNORECASE | re.DOTALL)
+            if match and _is_negated(cleaned, match.start()):
+                match = None
             if not match:
                 match = re.search(
                     _strip_vn_accents(pat),
                     cleaned_ascii,
                     flags=re.IGNORECASE | re.DOTALL,
                 )
-            if match:
-                score += arch["weight"]
-                tactics.append(
-                    {
-                        "code": arch["code"],
-                        "title": arch["title"],
-                        "evidence": match.group(0).strip()[:140],
-                        "advice": arch["advice"],
-                    }
-                )
-                if len(tactics) == 1:
-                    primary_advice = arch["advice"]
-                break
+                if match and _is_negated(cleaned_ascii, match.start()):
+                    match = None
+            if not match:
+                continue
+            matched_patterns += 1
+            if matched_patterns > 1:
+                score += 14  # a second cue of the same story (e.g. "broken phone" + "send money")
+                continue
+            score += arch["weight"]
+            tactics.append(
+                {
+                    "code": arch["code"],
+                    "title": arch["title"],
+                    "evidence": match.group(0).strip()[:140],
+                    "advice": arch["advice"],
+                }
+            )
+            if len(tactics) == 1:
+                primary_advice = arch["advice"]
 
     urgency_hits = list({m.group(0) for m in URGENCY_CUES.finditer(cleaned)})[:4]
     if not urgency_hits:
@@ -211,23 +357,55 @@ def analyze_scam_message(text: str, community_engine) -> dict:
         except ValueError:
             pass
 
+    url_checks = assess_message_urls(entities["urls"], model)
+    danger_links = [c for c in url_checks if c["level"] == "danger"]
+    warning_links = [c for c in url_checks if c["level"] == "warning"]
+    if danger_links:
+        link = danger_links[0]
+        score = max(score + 34, 72)
+        why = (
+            f"chứa từ '{link['lure_token']}' nhưng không thuộc tổ chức chính thức"
+            if link["lure_token"]
+            else "; ".join(link["strong_signals"])
+        )
+        tactics.append(
+            {
+                "code": "lookalike_link",
+                "title": "Đường link trong tin nhắn giả mạo tên miền tổ chức",
+                "evidence": f"{link['hostname']}: {why}"[:140],
+                "advice": "Không bấm link. Tự mở ứng dụng hoặc gõ địa chỉ chính thức của tổ chức để kiểm tra.",
+            }
+        )
+    elif warning_links:
+        link = warning_links[0]
+        score += 14
+        tactics.append(
+            {
+                "code": "risky_link",
+                "title": "Đường link trong tin nhắn cần kiểm tra kỹ",
+                "evidence": (
+                    f"{link['hostname']}: trang dựng trên dịch vụ web miễn phí ({link['free_hosting']})"
+                    if link["free_hosting"]
+                    else f"{link['hostname']}: mô hình học máy cảnh báo cấu trúc URL"
+                )[:140],
+                "advice": "Hãy kiểm tra link bằng chức năng Kiểm tra link của Lynveris trước khi mở.",
+            }
+        )
     if entities["urls"] and tactics:
         score += 12
 
     score = max(5, min(99, score))
-    if score >= 68:
-        verdict = "high"
+    verdict = verdict_for_score(score)[0]
+    if verdict == "high":
         verdict_title = "Cảnh báo: Tin nhắn có dấu hiệu lừa đảo cao!"
         voice_text = (
             f"Cảnh báo nguy hiểm! Tin nhắn này có dấu hiệu {tactics[0]['title'] if tactics else 'lừa đảo'}. "
             "Tuyệt đối không chuyển tiền, không bấm đường link và hãy gọi hỏi người thân ngay!"
         )
-    elif score >= 36:
-        verdict = "caution"
+    elif verdict == "caution":
         verdict_title = "Cần thận trọng xác minh người gửi"
         voice_text = "Hãy thận trọng! Tin nhắn có nội dung nhạy cảm cần gọi điện xác minh trực tiếp với người gửi trước khi làm theo."
     else:
-        verdict = "no_signs"
         verdict_title = "Chưa phát hiện kịch bản thao túng lừa đảo"
         voice_text = "Chưa phát hiện kịch bản lừa đảo quen thuộc trong đoạn tin nhắn này."
 
@@ -240,6 +418,7 @@ def analyze_scam_message(text: str, community_engine) -> dict:
         "tactics": tactics,
         "extracted_entities": entities,
         "entity_lookups": entity_lookups,
+        "url_checks": url_checks,
         "advice": primary_advice,
         "voice_warning": voice_text,
     }

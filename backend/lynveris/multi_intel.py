@@ -1,4 +1,11 @@
-"""Multi-Source Threat Intelligence Aggregator (12 Real Live Security Feeds & Engines)."""
+"""Multi-source threat intelligence aggregator.
+
+Status values: ``malicious`` (listed), ``suspicious``, ``clean`` (the source answered and the
+target is not listed - never proof of safety), ``unavailable`` (switched off, timed out or
+refused - must never be shown or counted as clean) and ``info`` (reference data that is not a
+phishing verdict). ``kind`` separates ``external`` intelligence from Lynveris' own
+``internal`` layers, so counts such as "x/y external sources" only include real lookups.
+"""
 
 import asyncio
 import time
@@ -135,7 +142,7 @@ async def _check_phish_sinking_yachts(hostname: str) -> dict:
                     "status": "malicious" if is_phish else "clean",
                     "detail": "Phát hiện trong danh sách đen"
                     if is_phish
-                    else "An toàn (Không nằm trong blacklist)",
+                    else "Chưa ghi nhận trong danh sách đen",
                 }
     except Exception:
         pass
@@ -158,12 +165,13 @@ async def _check_hudson_rock(registered_domain: str) -> dict:
                 compromised = int(data.get("employees") or 0) + int(data.get("users") or 0)
                 return {
                     "name": "Hudson Rock OSINT",
-                    "category": "Kiểm tra rò rỉ Infostealer / Mã độc",
-                    "status": "clean",
+                    "category": "Tham khảo: tài khoản của tên miền từng bị mã độc đánh cắp",
+                    "status": "info",
                     "detail": (
-                        f"Đã kiểm tra ({compromised} bản ghi rò rỉ lịch sử trên hệ sinh thái)"
+                        f"Tham khảo: {compromised} tài khoản liên quan tên miền từng bị lộ "
+                        "(không phải kết luận lừa đảo)"
                         if compromised > 0
-                        else "Không phát hiện chiến dịch mã độc đánh cắp thông tin"
+                        else "Tham khảo: chưa ghi nhận tài khoản bị lộ"
                     ),
                 }
     except Exception:
@@ -186,9 +194,17 @@ async def _check_domain_dnsbl(
     try:
         ans = await resolver.resolve(f"{domain}.{zone}", "A")
         codes = [str(r) for r in ans]
-        # Exclude query-refused / open-resolver informational responses:
-        # Spamhaus: 127.255.255.x; URIBL: 127.0.0.1; SURBL: 127.0.0.1
-        real_hits = [c for c in codes if not c.startswith("127.255.255.") and c != "127.0.0.1"]
+        # Query refused / public-resolver / quota answers (Spamhaus 127.255.255.x,
+        # URIBL & SURBL 127.0.0.1) mean the list did not answer for this lookup.
+        refused = [c for c in codes if c.startswith("127.255.255.") or c == "127.0.0.1"]
+        real_hits = [c for c in codes if c not in refused]
+        if refused and not real_hits:
+            return {
+                "name": name,
+                "category": category,
+                "status": "unavailable",
+                "detail": "Máy chủ danh sách từ chối truy vấn (DNS công cộng hoặc hết hạn mức)",
+            }
         if real_hits:
             return {
                 "name": name,
@@ -200,21 +216,21 @@ async def _check_domain_dnsbl(
             "name": name,
             "category": category,
             "status": "clean",
-            "detail": "Sạch (Không bị liệt kê)",
+            "detail": "Chưa ghi nhận (không bị liệt kê)",
         }
     except dns.resolver.NXDOMAIN:
         return {
             "name": name,
             "category": category,
             "status": "clean",
-            "detail": "Sạch (Không bị liệt kê)",
+            "detail": "Chưa ghi nhận (không bị liệt kê)",
         }
     except Exception:
         return {
             "name": name,
             "category": category,
-            "status": "clean",
-            "detail": "Không ghi nhận cảnh báo",
+            "status": "unavailable",
+            "detail": "Không kiểm tra được (lỗi hoặc quá thời gian DNS)",
         }
 
 
@@ -262,7 +278,7 @@ async def run_multi_source_intel(
                     "name": label,
                     "category": cat,
                     "status": "clean",
-                    "detail": "An toàn (Chưa ghi nhận nguy cơ)",
+                    "detail": "Chưa ghi nhận nguy cơ",
                 }
             )
         else:
@@ -300,7 +316,7 @@ async def run_multi_source_intel(
                 "name": "Lynveris Cộng đồng",
                 "category": "Cơ sở dữ liệu Phản ánh Lừa đảo Việt Nam",
                 "status": "clean",
-                "detail": "Sạch (0 đơn tố cáo)",
+                "detail": "Chưa có phản ánh nào được duyệt",
             }
         )
 
@@ -385,9 +401,7 @@ async def run_multi_source_intel(
                         "name": "PhishDestroy",
                         "category": "Danh sách chặn Web Phishing chủ động",
                         "status": "malicious" if pd_hit else "clean",
-                        "detail": "Phát hiện trong PhishDestroy!"
-                        if pd_hit
-                        else "Sạch (Không phát hiện)",
+                        "detail": "Phát hiện trong PhishDestroy!" if pd_hit else "Chưa ghi nhận",
                     }
                 )
             else:
@@ -411,7 +425,7 @@ async def run_multi_source_intel(
                         "status": "malicious" if uh_hit else "clean",
                         "detail": "Phát hiện phát tán mã độc!"
                         if uh_hit
-                        else "Sạch (Không phát hiện mã độc)",
+                        else "Chưa ghi nhận phát tán mã độc",
                     }
                 )
             else:
@@ -429,18 +443,16 @@ async def run_multi_source_intel(
                 vn_hit = host in vn_doms or dom in vn_doms
                 ext_list.append(
                     {
-                        "name": "Phishing.Army & VN Blocklist",
+                        "name": "Phishing Army / Phishing Filter",
                         "category": "Tổng hợp danh sách đen chống lừa đảo mở",
                         "status": "malicious" if vn_hit else "clean",
-                        "detail": "Nằm trong danh sách chặn!"
-                        if vn_hit
-                        else "Sạch (Không phát hiện)",
+                        "detail": "Nằm trong danh sách chặn!" if vn_hit else "Chưa ghi nhận",
                     }
                 )
             else:
                 ext_list.append(
                     {
-                        "name": "Phishing.Army & VN Blocklist",
+                        "name": "Phishing Army / Phishing Filter",
                         "category": "Danh sách đen mở",
                         "status": "unavailable",
                         "detail": "Không tải được feed",
@@ -453,6 +465,11 @@ async def run_multi_source_intel(
                 _DOMAIN_INTEL_CACHE[f"{host}|{norm_url}"] = (now, ext_list)
             sources.extend(ext_list)
 
+    for src in sources:
+        src.setdefault("kind", _source_kind(src["name"]))
+
+    external = [s for s in sources if s["kind"] == "external"]
+    external_answered = [s for s in external if s["status"] in {"clean", "malicious", "suspicious"}]
     malicious_count = sum(1 for s in sources if s["status"] == "malicious")
     suspicious_count = sum(1 for s in sources if s["status"] == "suspicious")
     clean_count = sum(1 for s in sources if s["status"] == "clean")
@@ -462,5 +479,21 @@ async def run_multi_source_intel(
         "malicious_count": malicious_count,
         "suspicious_count": suspicious_count,
         "clean_count": clean_count,
+        "unavailable_count": sum(1 for s in sources if s["status"] == "unavailable"),
+        "external_total_count": len(external),
+        "external_checked_count": len(external_answered),
+        "external_clean_count": sum(1 for s in external if s["status"] == "clean"),
         "sources": sources,
     }
+
+
+_INTERNAL_SOURCES = {"Lynveris Cộng đồng", "Lynveris ML (Boosting)"}
+_INFO_SOURCES = {"Hudson Rock OSINT"}
+
+
+def _source_kind(name: str) -> str:
+    if name in _INTERNAL_SOURCES:
+        return "internal"
+    if name in _INFO_SOURCES:
+        return "info"
+    return "external"

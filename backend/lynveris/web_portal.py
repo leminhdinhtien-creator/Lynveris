@@ -242,7 +242,7 @@ WEB_PORTAL_HTML = """<!DOCTYPE html>
       const multi = d.multi_intel || { sources: [], clean_count: 0, total_sources: 0 };
       const srcRows = (multi.sources || []).map(s => {
         const cls = s.status === "malicious" ? "st-bad" : s.status === "suspicious" ? "st-warn" : s.status === "clean" ? "st-clean" : "st-na";
-        const icon = s.status === "malicious" ? "🔴 Cảnh báo" : s.status === "suspicious" ? "🟠 Nghi ngờ" : s.status === "clean" ? "🟢 An toàn" : "⚪ Đang bận";
+        const icon = s.status === "malicious" ? "🔴 Cảnh báo" : s.status === "suspicious" ? "🟠 Nghi ngờ" : s.status === "clean" ? "🟢 Chưa ghi nhận" : s.status === "info" ? "ℹ️ Tham khảo" : "⚪ Không kiểm tra được";
         return `<div class="src-row"><span title="${esc(s.category)}"><strong>${esc(s.name)}</strong></span><span class="${cls}">${icon}</span></div>`;
       }).join("");
 
@@ -327,7 +327,7 @@ WEB_PORTAL_HTML = """<!DOCTYPE html>
               <div style="font-size:13px;font-weight:700;opacity:0.92;margin-top:4px;">Điểm rủi ro: ${d.risk_score_10 || Math.max(1, Math.round(d.risk_score/10))}/10 (${d.risk_score}/100)</div>
             </div>
             <div style="font-size:13px;font-weight:800;color:var(--muted);margin-bottom:8px;">
-              🌐 ĐỐI CHIẾU ${multi.total_sources} NGUỒN AN NINH (${multi.clean_count} SẠCH)
+              🌐 ${multi.external_checked_count || 0} NGUỒN BÊN NGOÀI ĐÃ TRẢ LỜI (${multi.external_clean_count || 0} CHƯA GHI NHẬN)
             </div>
             ${srcRows}
           </div>

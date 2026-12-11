@@ -369,8 +369,15 @@ class _MultiSourceIntelCard extends StatelessWidget {
         .toList();
     final total = ((multiIntel['total_sources'] as num?) ?? sources.length)
         .round();
-    final clean = ((multiIntel['clean_count'] as num?) ?? 0).round();
     final malicious = ((multiIntel['malicious_count'] as num?) ?? 0).round();
+    // Only external lookups that really answered count as "not listed"; switched-off or
+    // failed sources are shown separately and never as clean.
+    final externalChecked =
+        ((multiIntel['external_checked_count'] as num?) ?? 0).round();
+    final externalClean = ((multiIntel['external_clean_count'] as num?) ?? 0)
+        .round();
+    final unavailable = ((multiIntel['unavailable_count'] as num?) ?? 0)
+        .round();
 
     return SurfaceCard(
       child: Column(
@@ -392,7 +399,10 @@ class _MultiSourceIntelCard extends StatelessWidget {
             child: Text(
               malicious > 0
                   ? 'CẢNH BÁO: $malicious/$total nguồn ghi nhận độc hại!'
-                  : '$clean/$total nguồn an ninh mạng xác nhận Sạch (0 cảnh báo đen)',
+                  : externalChecked > 0
+                  ? '$externalClean/$externalChecked nguồn bên ngoài chưa ghi nhận cảnh báo'
+                        '${unavailable > 0 ? ' · $unavailable nguồn không kiểm tra được' : ''}'
+                  : 'Chưa tra nguồn bên ngoài (bật "Tra nguồn tin đe doạ" trong Cài đặt)',
               style: TextStyle(
                 color: malicious > 0 ? const Color(0xFFA83331) : teal,
                 fontWeight: FontWeight.w800,
@@ -459,12 +469,18 @@ class _SourceStatusChip extends StatelessWidget {
         Icons.warning_amber_rounded,
       ),
       'clean' => (
-        'An toàn',
+        'Chưa ghi nhận',
         const Color(0xFFE3F6F0),
         teal,
         Icons.check_circle_outline_rounded,
       ),
-      _ => ('Đang bận', paper, muted, Icons.schedule_rounded),
+      'info' => ('Tham khảo', paper, muted, Icons.info_outline_rounded),
+      _ => (
+        'Không kiểm tra',
+        paper,
+        muted,
+        Icons.remove_circle_outline_rounded,
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
