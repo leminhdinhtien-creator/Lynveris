@@ -2,6 +2,7 @@ package vn.lynveris.lynveris
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -21,6 +22,7 @@ class MainActivity : FlutterActivity() {
     private var pendingText: String? = null
     private var pendingInterceptedUrl: String? = null
     private var pendingOpenFamily = false
+    private var pendingGuardTarget: String? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var queuedSpeech: String? = null
@@ -31,6 +33,7 @@ class MainActivity : FlutterActivity() {
         pendingText = sharedText(intent)
         pendingInterceptedUrl = interceptedUrl(intent)
         pendingOpenFamily = intent?.getBooleanExtra(FamilyWatchService.EXTRA_OPEN_FAMILY, false) == true
+        pendingGuardTarget = intent?.getStringExtra(MessageGuard.EXTRA_TARGET)
         initTts()
 
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vn.lynveris/share")
@@ -97,6 +100,48 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "getInitialGuardTarget" -> {
+                    result.success(pendingGuardTarget)
+                    pendingGuardTarget = null
+                }
+                "syncMessageGuard" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val enabled = args?.get("enabled") == true
+                    MessageGuard.configure(
+                        applicationContext,
+                        enabled = enabled,
+                        apiBase = args?.get("apiBase") as? String ?: "",
+                        familyCode = args?.get("familyCode") as? String ?: "",
+                        memberName = args?.get("memberName") as? String ?: "",
+                        useThreat = args?.get("useThreat") == true,
+                        voice = args?.get("voice") != false,
+                    )
+                    if (enabled) requestNotificationPermissionIfNeeded()
+                    result.success(MessageGuard.status(applicationContext))
+                }
+                "messageGuardStatus" -> result.success(MessageGuard.status(applicationContext))
+                "openMessageGuardAccess" -> result.success(openNotificationAccessSettings())
+                "openAlertSettings" -> result.success(openAlertSettings())
+                "openAppDetails" -> result.success(openAppDetails())
+                "messageGuardHistory" -> result.success(MessageGuard.historyJson(applicationContext))
+                "messageGuardResult" -> {
+                    val id = (call.arguments as? String).orEmpty()
+                    result.success(
+                        try {
+                            MessageGuard.resultJson(applicationContext, id)
+                        } catch (_: Exception) {
+                            null
+                        },
+                    )
+                }
+                "clearMessageGuardHistory" -> {
+                    MessageGuard.clearHistory(applicationContext)
+                    result.success(true)
+                }
+                "messageGuardSelfTest" -> {
+                    requestNotificationPermissionIfNeeded()
+                    result.success(MessageGuard.selfTest(applicationContext))
+                }
                 else -> result.notImplemented()
             }
         }
@@ -157,6 +202,51 @@ class MainActivity : FlutterActivity() {
             } else {
                 false
             }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Opens Android's "Notification access" switch for the message shield. */
+    private fun openNotificationAccessSettings(): Boolean {
+        val component = ComponentName(this, MessageGuardService::class.java).flattenToString()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component),
+                )
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openAlertSettings(): Boolean {
+        return try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            openAppDetails()
+        }
+    }
+
+    /** App info screen: on Android 13+ an app installed from an APK file must "allow restricted settings" here. */
+    private fun openAppDetails(): Boolean {
+        return try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            true
         } catch (_: Exception) {
             false
         }
@@ -254,6 +344,10 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(MessageGuard.EXTRA_TARGET)?.let { target ->
+            channel?.invokeMethod("openGuardTarget", target)
+            return
+        }
         if (intent.getBooleanExtra(FamilyWatchService.EXTRA_OPEN_FAMILY, false)) {
             channel?.invokeMethod("openFamilyTab", null)
             return

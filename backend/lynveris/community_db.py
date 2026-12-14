@@ -21,6 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+from .url_normalize import NotAWebLink, browser_view
 from .urls import UrlError, parse_url
 
 CommunityBase = declarative_base()
@@ -97,6 +98,28 @@ class DomainScanLog(CommunityBase):
     scanned_at = Column(DateTime(timezone=True), nullable=False, index=True)
 
 
+class UrlFeedback(CommunityBase):
+    """A user's "this result is wrong" note on a link check, kept for admin review.
+
+    Approved rows become labelled data for the next model training (see ml/feedback.py);
+    they never change a verdict on their own.
+    """
+
+    __tablename__ = "url_feedback"
+
+    id = Column(String(36), primary_key=True)
+    url = Column(String(1024), nullable=False)
+    normalized_key = Column(String(512), nullable=False, index=True)
+    domain_key = Column(String(255), nullable=True, index=True)
+    user_label = Column(String(10), nullable=False)  # safe | scam
+    shown_verdict = Column(String(20), nullable=False)
+    shown_score = Column(Integer, nullable=False, default=0)
+    note = Column(String(300), nullable=True)
+    status = Column(String(20), nullable=False, default="pending", index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+
+
 def community_engine(url: str):
     return create_engine(
         url,
@@ -136,7 +159,12 @@ def normalize_target(target_type: str, raw_value: str) -> tuple[str, str | None]
         return lowered, None
 
     if target_type == "url":
-        candidate = cleaned if "://" in cleaned else f"https://{cleaned}"
+        # Same reading as the link check, so "hxxps://abc[.]top" and "https://abc.top" share one
+        # record and a report cannot dodge a lookup with "\\" or invisible characters.
+        try:
+            candidate, _ = browser_view(cleaned)
+        except NotAWebLink as exc:
+            raise ValueError(str(exc)) from None
         try:
             parsed = parse_url(candidate)
             norm_path = parsed.path.rstrip("/") or "/"
@@ -848,3 +876,122 @@ def record_and_fetch_domain_history(
             }
             for r in rows
         ]
+
+
+FEEDBACK_LABELS = {"safe", "scam"}
+
+
+def _serialize_feedback(row: UrlFeedback) -> dict:
+    return {
+        "id": row.id,
+        "url": row.url,
+        "domain_key": row.domain_key,
+        "user_label": row.user_label,
+        "shown_verdict": row.shown_verdict,
+        "shown_score": row.shown_score,
+        "note": row.note,
+        "status": row.status,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+    }
+
+
+def create_url_feedback(
+    engine,
+    *,
+    url: str,
+    user_label: str,
+    shown_verdict: str,
+    shown_score: int,
+    note: str | None = None,
+) -> dict:
+    if user_label not in FEEDBACK_LABELS:
+        raise ValueError("Nhãn phản hồi phải là 'safe' hoặc 'scam'.")
+    norm_key, dom_key = normalize_target("url", url)
+    row = UrlFeedback(
+        id=str(uuid4()),
+        url=url.strip()[:1024],
+        normalized_key=norm_key[:512],
+        domain_key=(dom_key or "")[:255] or None,
+        user_label=user_label,
+        shown_verdict=(shown_verdict or "")[:20],
+        shown_score=max(0, min(100, int(shown_score or 0))),
+        note=redact_personal_text((note or "").strip())[:300] or None,
+        status="pending",
+        created_at=datetime.now(timezone.utc),
+    )
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with session_factory() as db:
+        db.add(row)
+        db.commit()
+    return _serialize_feedback(row)
+
+
+def list_url_feedback(engine, status: str = "pending", limit: int = 80) -> dict:
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with session_factory() as db:
+        stmt = select(UrlFeedback)
+        if status != "all":
+            stmt = stmt.where(UrlFeedback.status == status)
+        rows = list(db.scalars(stmt.order_by(UrlFeedback.created_at.desc()).limit(min(limit, 200))))
+        counts = {
+            st: db.scalar(
+                select(func.count()).select_from(UrlFeedback).where(UrlFeedback.status == st)
+            )
+            or 0
+            for st in ("pending", "approved", "rejected")
+        }
+    return {"stats": counts, "items": [_serialize_feedback(r) for r in rows]}
+
+
+def moderate_url_feedback(engine, feedback_id: str, action: str) -> dict | None:
+    if action not in {"approved", "rejected", "pending"}:
+        raise ValueError("Trạng thái duyệt không hợp lệ.")
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with session_factory() as db:
+        row = db.get(UrlFeedback, feedback_id)
+        if row is None:
+            return None
+        row.status = action
+        row.reviewed_at = datetime.now(timezone.utc) if action != "pending" else None
+        db.commit()
+        return _serialize_feedback(row)
+
+
+def export_training_labels(engine) -> list[dict]:
+    """Admin-approved labels for model training: corrections and real (non-demo) URL reports."""
+    rows: list[dict] = []
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with session_factory() as db:
+        for fb in db.scalars(select(UrlFeedback).where(UrlFeedback.status == "approved")):
+            rows.append(
+                {
+                    "url": fb.url,
+                    "label": 1 if fb.user_label == "scam" else 0,
+                    "observed_at": fb.created_at.isoformat() if fb.created_at else None,
+                    "source": "url_feedback",
+                    "source_id": fb.id,
+                }
+            )
+        reports = select(ScamReport).where(
+            (ScamReport.status == "approved")
+            & (ScamReport.target_type == "url")
+            & (ScamReport.is_demo_seed.is_(False))
+        )
+        for rep in db.scalars(reports):
+            value = rep.target_value if "://" in rep.target_value else f"https://{rep.target_value}"
+            rows.append(
+                {
+                    "url": value,
+                    "label": 1,
+                    "observed_at": rep.created_at.isoformat() if rep.created_at else None,
+                    "source": "community_report",
+                    "source_id": rep.id,
+                }
+            )
+    # One label per URL; an admin-approved correction wins over a report.
+    by_url: dict[str, dict] = {}
+    for row in rows:
+        if row["url"] not in by_url or row["source"] == "url_feedback":
+            by_url[row["url"]] = row
+    return list(by_url.values())

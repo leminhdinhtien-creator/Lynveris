@@ -137,18 +137,137 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MissionHeader(
-            label: 'VÒNG TRÒN BẢO VỆ GIA ĐÌNH',
-            title: connected
-                ? 'Phòng #${store.familyCode}'
-                : 'Kết nối bảo vệ người thân',
-            description: connected
-                ? '${store.familyMemberName} · ${store.familyRole == 'guardian' ? 'Con cái / Người bảo hộ' : 'Ông Bà / Bố Mẹ (Được bảo vệ)'}'
-                : 'Khi máy Ông Bà/Bố Mẹ chạm phải link hay tin nhắn lừa đảo, báo động ĐỎ sẽ gửi ngay về máy Con cái.',
-            icon: Icons.family_restroom_rounded,
-          ),
+          if (connected)
+            _buildRoomHero()
+          else
+            const MissionHeader(
+              label: 'VÒNG TRÒN BẢO VỆ GIA ĐÌNH',
+              title: 'Kết nối bảo vệ người thân',
+              description: 'Khi máy Ông Bà/Bố Mẹ chạm phải link hay tin nhắn lừa đảo, báo động ĐỎ sẽ gửi ngay về máy Con cái.',
+              icon: Icons.family_restroom_rounded,
+            ),
           const SizedBox(height: 14),
           if (!connected) _buildSetupCard() else _buildConnectedDashboard(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoomHero() {
+    final dash = _dashboard ?? const {};
+    final members = (dash['members'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final alerted = {
+      for (final al in (dash['alerts'] as List? ?? const []).whereType<Map>())
+        if (al['acknowledged'] != true) '${al['member_name']}',
+    };
+    final people = members.isEmpty
+        ? [
+            {
+              'member_name': store.familyMemberName,
+              'member_role': store.familyRole,
+            },
+          ]
+        : members;
+    return GlowPanel(
+      borderRadius: BorderRadius.circular(26),
+      glow2: const Color(0xFFF43F5E),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SignalLabel('VÒNG TRÒN BẢO VỆ GIA ĐÌNH'),
+          const SizedBox(height: 6),
+          const Text(
+            'Gia đình mình',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${store.familyMemberName} · ${store.familyRole == 'guardian' ? 'Con cái / Người bảo hộ' : 'Ông Bà / Bố Mẹ (Được bảo vệ)'}',
+            style: const TextStyle(
+              color: Color(0xFFB4BED3),
+              fontSize: 13.5,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 14,
+            runSpacing: 12,
+            children: [
+              for (final m in people)
+                _MemberAvatar(
+                  name: '${m['member_name']}',
+                  guardian: m['member_role'] == 'guardian',
+                  alerted: alerted.contains('${m['member_name']}'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+            decoration: glassDecoration(radius: 18, alpha: .08),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Mã mời gia đình',
+                        style: TextStyle(
+                          color: Color(0xFFA7B1C6),
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SelectableText(
+                        store.familyCode,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: store.familyCode),
+                    );
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Đã sao chép mã ${store.familyCode} để gửi cho người thân!',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: night,
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: const StadiumBorder(),
+                  ),
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  label: const Text('Sao chép'),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -248,9 +367,6 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
 
   Widget _buildConnectedDashboard() {
     final dash = _dashboard ?? const {};
-    final members = (dash['members'] as List? ?? const [])
-        .whereType<Map>()
-        .toList();
     final alerts = (dash['alerts'] as List? ?? const [])
         .whereType<Map>()
         .toList();
@@ -261,11 +377,11 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
       children: [
         if (store.familyRole == 'guardian') ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: teal.withValues(alpha: .32)),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: teal.withValues(alpha: .22)),
             ),
             child: const Row(
               children: [
@@ -291,122 +407,60 @@ class _FamilyGuardianPageState extends State<FamilyGuardianPage> {
           ),
           const SizedBox(height: 12),
         ],
-        SurfaceCard(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: _loading ? null : _refreshDashboard,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Tải lại báo động'),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: () async {
+                await store.leaveFamilyRoom();
+                if (mounted) setState(() => _dashboard = null);
+              },
+              style: TextButton.styleFrom(foregroundColor: muted),
+              child: const Text(
+                'Đổi mã / rời phòng',
+                style: TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Thành viên đã kết nối (${members.isEmpty ? 1 : members.length})',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
+              if (unread > 0) ...[
+                const Icon(
+                  Icons.notification_important_rounded,
+                  color: Color(0xFFBE123C),
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    unread > 0
+                        ? 'Có $unread báo động cần kiểm tra ngay'
+                        : 'Nhật ký an toàn của gia đình',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      letterSpacing: -.2,
+                      color: unread > 0 ? const Color(0xFFBE123C) : ink,
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: store.familyCode),
-                      );
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Đã sao chép mã ${store.familyCode} để gửi cho người thân!',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    label: Text(store.familyCode),
-                  ),
-                  IconButton(
-                    tooltip: 'Tải lại báo động',
-                    onPressed: _loading ? null : _refreshDashboard,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final m in members)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: paper,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: edge),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            m['member_role'] == 'guardian'
-                                ? Icons.verified_user_rounded
-                                : Icons.favorite_rounded,
-                            size: 15,
-                            color: m['member_role'] == 'guardian'
-                                ? teal
-                                : const Color(0xFFB45309),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${m['member_name']}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () async {
-                    await store.leaveFamilyRoom();
-                    if (mounted) setState(() => _dashboard = null);
-                  },
-                  child: const Text(
-                    'Đổi mã hoặc rời phòng gia đình',
-                    style: TextStyle(color: muted, fontSize: 12.5),
                   ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              unread > 0
-                  ? '🚨 Có $unread báo động cần kiểm tra ngay!'
-                  : 'Nhật ký an toàn của gia đình',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 16,
-                color: unread > 0 ? const Color(0xFFA83331) : ink,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (_loading && alerts.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -510,108 +564,272 @@ class _RoleOptionCard extends StatelessWidget {
   );
 }
 
+class _MemberAvatar extends StatelessWidget {
+  const _MemberAvatar({
+    required this.name,
+    required this.guardian,
+    required this.alerted,
+  });
+  final String name;
+  final bool guardian, alerted;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : trimmed.characters.first.toUpperCase();
+    final ring = alerted
+        ? const [Color(0xFFFB7185), Color(0xFFE11D48)]
+        : const [Color(0xFF34D399), Color(0xFF10B981)];
+    final fill = guardian
+        ? const [Color(0xFF5674FF), Color(0xFF1E3A8A)]
+        : const [Color(0xFFF59E0B), Color(0xFF92400E)];
+    return Semantics(
+      label: '$name${alerted ? ', vừa có cảnh báo' : ''}',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 70,
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 62,
+                  height: 62,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: ring),
+                    boxShadow: alerted
+                        ? const [
+                            BoxShadow(color: Color(0x8CF43F5E), blurRadius: 20),
+                          ]
+                        : null,
+                  ),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: night, width: 3),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: fill,
+                      ),
+                    ),
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                if (alerted)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF43F5E),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: night, width: 2),
+                      ),
+                      child: const Text(
+                        '!',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _FamilyAlertCard extends StatelessWidget {
   const _FamilyAlertCard({required this.alert, required this.onAcknowledge});
   final Map alert;
   final VoidCallback onAcknowledge;
 
+  static const _rose = Color(0xFFBE123C);
+
   @override
   Widget build(BuildContext context) {
     final ack = alert['acknowledged'] == true;
-    return DecoratedBox(
+    return Container(
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ack ? Colors.white : const Color(0xFFFFF5F5),
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: ack ? edge : const Color(0xFFA83331).withValues(alpha: .35),
+          color: ack ? const Color(0xFFEDF0F6) : const Color(0xFFFFE4E8),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  ack ? Icons.check_circle_rounded : Icons.warning_rounded,
-                  color: ack ? teal : const Color(0xFFA83331),
-                  size: 22,
+        boxShadow: ack
+            ? softShadow
+            : const [
+                BoxShadow(
+                  color: Color(0x0A0F172A),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${alert['member_name']} · Điểm rủi ro ${alert['risk_score']}/100',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: ack ? ink : const Color(0xFFA83331),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Đọc giọng nói cảnh báo',
-                  onPressed: () => VoiceBridge.speak(
-                    'Báo động gia đình! Thiết bị của ${alert['member_name']} vừa gặp cảnh báo: ${alert['title']}. Hãy gọi điện kiểm tra ngay.',
-                  ),
-                  icon: const Icon(Icons.volume_up_rounded, size: 20),
+                BoxShadow(
+                  color: Color(0x1FE11D48),
+                  blurRadius: 30,
+                  offset: Offset(0, 12),
                 ),
               ],
-            ),
-            Text(
-              '${alert['title']}',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Đối tượng: ${alert['target_display']}',
-              style: const TextStyle(
-                color: teal,
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${alert['detail']}',
-              style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Text(
-                  formatTime(alert['created_at'] as String?),
-                  style: const TextStyle(color: muted, fontSize: 11.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(15),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: ack
+                        ? const [Color(0xFF34D399), Color(0xFF059669)]
+                        : const [Color(0xFFFB7185), Color(0xFFE11D48)],
+                  ),
                 ),
-                if (!ack)
-                  FilledButton.tonalIcon(
-                    onPressed: onAcknowledge,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(40, 40),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 8,
+                child: Icon(
+                  ack ? Icons.verified_user_rounded : Icons.gpp_maybe_rounded,
+                  color: Colors.white,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${alert['member_name']} · Điểm rủi ro ${alert['risk_score']}/100',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: ack ? muted : _rose,
                       ),
                     ),
-                    icon: const Icon(Icons.phone_callback_rounded, size: 16),
-                    label: const Text('Đã gọi nhắc người thân'),
-                  )
-                else
-                  const Text(
-                    'Đã xác nhận an toàn',
-                    style: TextStyle(
-                      color: teal,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
+                    const SizedBox(height: 3),
+                    Text(
+                      '${alert['title']}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Đọc giọng nói cảnh báo',
+                onPressed: () => VoiceBridge.speak(
+                  'Báo động gia đình! Thiết bị của ${alert['member_name']} vừa gặp cảnh báo: ${alert['title']}. Hãy gọi điện kiểm tra ngay.',
+                ),
+                icon: const Icon(Icons.volume_up_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: ack ? const Color(0xFFF1F4F9) : const Color(0xFFFFF1F3),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              'Đối tượng: ${alert['target_display']}',
+              style: TextStyle(
+                color: ack ? muted : _rose,
+                fontWeight: FontWeight.w600,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${alert['detail']}',
+            style: const TextStyle(color: muted, fontSize: 13.5, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Text(
+                formatTime(alert['created_at'] as String?),
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+              if (!ack)
+                FilledButton.icon(
+                  onPressed: onAcknowledge,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: night,
+                    minimumSize: const Size(44, 46),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
                     ),
                   ),
-              ],
-            ),
-          ],
-        ),
+                  icon: const Icon(Icons.phone_callback_rounded, size: 17),
+                  label: const Text('Đã gọi nhắc người thân'),
+                )
+              else
+                const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.check_circle_rounded, color: teal, size: 17),
+                    SizedBox(width: 5),
+                    Text(
+                      'Đã xác nhận an toàn',
+                      style: TextStyle(
+                        color: teal,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

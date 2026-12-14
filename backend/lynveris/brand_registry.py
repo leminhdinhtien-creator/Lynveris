@@ -107,6 +107,22 @@ def free_hosting_suffix(hostname: str | None) -> str | None:
     return None
 
 
+# Registries only governments, the military or schools can register in (gov.tr, go.jp, edu.au,
+# .gov, .mil). A scammer cannot buy "msb.gov.tr", so a bank word there is not impersonation.
+_RESTRICTED_TLDS = frozenset({"gov", "edu", "mil", "int"})
+_RESTRICTED_SECOND_LEVEL = frozenset({"gov", "gob", "gouv", "go", "govt", "edu", "ac", "mil"})
+
+
+def restricted_registry_host(hostname: str | None) -> bool:
+    """Host under a public-sector or academic namespace of any country (not resold suffixes)."""
+    labels = _clean(hostname).split(".")
+    if len(labels) < 2:
+        return False
+    if labels[-1] in _RESTRICTED_TLDS:
+        return True
+    return len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _RESTRICTED_SECOND_LEVEL
+
+
 def is_public_sector_host(hostname: str | None) -> bool:
     host = _clean(hostname)
     return any(_under(host, suffix) for suffix in PUBLIC_SECTOR_SUFFIXES)
@@ -170,10 +186,34 @@ _LURE_RE = re.compile(
 def lure_token_in_host(hostname: str | None) -> str | None:
     """First scam lure word found in a host name that does not belong to a trusted owner."""
     host = _clean(hostname)
-    if not host or is_trusted_host(host):
+    if not host or is_trusted_host(host) or restricted_registry_host(host):
         return None
     match = _LURE_RE.search(host)
-    return match.group(1) if match else None
+    if not match:
+        return None
+    token = match.group(1)
+    if len(token) <= 3 and _whole_name_abroad(host, token):
+        return None  # shb.se, evn.at, msb.se: foreign firms sharing a Vietnamese acronym
+    return token
+
+
+def _whole_name_abroad(host: str, token: str) -> bool:
+    """The acronym is the entire site name on another country's suffix (not a cheap TLD)."""
+    from .lookalike import HIGH_RISK_TLDS  # local import: lookalike imports this module
+    from .urls import UrlError, parse_url
+
+    try:
+        p = parse_url(f"https://{host}/")
+    except UrlError:
+        return False
+    tld = (p.suffix or "").rsplit(".", 1)[-1]
+    return (
+        p.domain_label == token
+        and len(tld) == 2
+        and tld != "vn"
+        and tld not in HIGH_RISK_TLDS
+        and not p.subdomain.replace("www", "")
+    )
 
 
 def lure_token_in_text(text: str | None) -> str | None:

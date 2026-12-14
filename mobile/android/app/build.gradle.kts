@@ -99,3 +99,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // JVM unit tests for LinkExtractor (pure Kotlin): ./gradlew :app:testDebugUnitTest
+    testImplementation("junit:junit:4.12")
+}

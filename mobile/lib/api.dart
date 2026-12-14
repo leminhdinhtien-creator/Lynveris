@@ -189,17 +189,8 @@ class ApiClient {
           retryable: true,
         );
       }
-      if (_validV2Result(body)) {
-        body['url'] ??= body['final_url'];
-        body['title'] ??= body['verdict_title'];
-        body['summary'] ??= body['ai_explanation'];
-        body['actions'] ??= const <String>[];
-        body['limitations'] ??= const <String>[];
-        return body;
-      }
-      if (_validResult(body)) {
-        return body;
-      }
+      final normalized = normalizeDeepResult(body);
+      if (normalized != null) return normalized;
       throw const ApiFailure(
         'Kết quả máy chủ không hợp lệ. Chưa thể kết luận.',
         retryable: true,
@@ -518,6 +509,38 @@ class ApiClient {
     return const [];
   }
 
+  /// "This result is wrong": stored for admin review, then used as training
+  /// data for the next model. It never changes a verdict by itself.
+  Future<void> submitUrlFeedback({
+    required AppStore store,
+    required String url,
+    required bool userSaysSafe,
+    required String shownVerdict,
+    required int shownScore,
+  }) async {
+    try {
+      final request =
+          http.Request('POST', endpoint(store.apiBase, '/v2/feedback'))
+            ..encoding = utf8
+            ..headers['Content-Type'] = 'application/json'
+            ..body = jsonEncode({
+              'url': url,
+              'user_label': userSaysSafe ? 'safe' : 'scam',
+              'shown_verdict': shownVerdict,
+              'shown_score': shownScore.clamp(0, 100),
+            });
+      final response = await _send(request)
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) {
+        throw const ApiFailure('Chưa gửi được phản hồi. Hãy thử lại sau.');
+      }
+    } on TimeoutException {
+      throw const ApiFailure('Gửi phản hồi quá thời gian chờ.');
+    } on http.ClientException {
+      throw const ApiFailure('Không kết nối được máy chủ Lynveris.');
+    }
+  }
+
   Future<Map<String, dynamic>> confirmCommunityReport(
     AppStore store,
     String reportId,
@@ -628,6 +651,20 @@ class ApiClient {
       throw const ApiFailure('Máy chủ chưa xác nhận xoá thống kê.');
     }
   }
+}
+
+/// A deep-analysis result ready for the result page, or null when it is not one.
+/// Also used for results the Android message shield saved when it caught a link.
+Map<String, dynamic>? normalizeDeepResult(Map<String, dynamic> body) {
+  if (_validV2Result(body)) {
+    body['url'] ??= body['final_url'];
+    body['title'] ??= body['verdict_title'];
+    body['summary'] ??= body['ai_explanation'];
+    body['actions'] ??= const <String>[];
+    body['limitations'] ??= const <String>[];
+    return body;
+  }
+  return _validResult(body) ? body : null;
 }
 
 bool _validV2Result(Map<String, dynamic> result) {

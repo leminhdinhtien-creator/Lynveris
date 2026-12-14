@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-12.1",
+  "version": "2026-12-12.6",
   "purpose": "Vietnamese and global brand signatures for DOM content vs. registered domain impersonation detection and NAPAS VietQR bank BIN lookup.",
   "brands": [
     {
@@ -84,7 +84,7 @@
       "name": "Sacombank",
       "tokens": ["sacombank", "sacombankpay"],
       "keywords": ["sacombank pay", "ngân hàng sài gòn thương tín"],
-      "domains": ["sacombank.com.vn"]
+      "domains": ["sacombank.com.vn", "isacombank.com.vn"]
     },
     {
       "name": "VIB",
@@ -102,13 +102,13 @@
       "name": "Zalo / ZaloPay",
       "tokens": ["zalo", "zalopay"],
       "keywords": ["đăng nhập zalo", "zalo web", "ví zalopay"],
-      "domains": ["zalo.me", "chat.zalo.me", "id.zalo.me", "zalopay.vn"]
+      "domains": ["zalo.me", "chat.zalo.me", "id.zalo.me", "zalopay.vn", "zalopay.com.vn"]
     },
     {
       "name": "Shopee",
       "tokens": ["shopee"],
       "keywords": ["shopee việt nam", "kênh người bán shopee", "cộng tác viên shopee"],
-      "domains": ["shopee.vn"]
+      "domains": ["shopee.vn", "shopee.com", "shopeefood.vn", "shopeepay.vn", "spx.vn", "shope.ee"]
     },
     {
       "name": "TikTok / TikTok Shop",
@@ -120,7 +120,7 @@
       "name": "Facebook / Meta",
       "tokens": ["facebook", "fb"],
       "keywords": ["đăng nhập facebook", "log in to facebook", "meta business suite"],
-      "domains": ["facebook.com", "fb.com", "messenger.com", "meta.com"]
+      "domains": ["facebook.com", "fb.com", "messenger.com", "meta.com", "fb.me", "m.me", "fb.watch"]
     },
     {
       "name": "Telegram",
@@ -132,13 +132,13 @@
       "name": "Google",
       "tokens": ["google", "gmail"],
       "keywords": ["đăng nhập bằng google", "sign in - google accounts"],
-      "domains": ["google.com", "google.com.vn", "youtube.com", "gmail.com", "forms.gle"]
+      "domains": ["google.com", "google.com.vn", "gmail.com", "forms.gle", "maps.app.goo.gl"]
     },
     {
       "name": "Microsoft",
       "tokens": ["microsoft", "outlook", "office365"],
       "keywords": ["sign in to your microsoft account", "đăng nhập tài khoản microsoft"],
-      "domains": ["microsoft.com", "live.com", "office.com", "microsoftonline.com"]
+      "domains": ["microsoft.com", "live.com", "office.com", "microsoftonline.com", "outlook.com", "hotmail.com"]
     },
     {
       "name": "Apple",
@@ -150,7 +150,7 @@
       "name": "Viettel / Viettel Post",
       "tokens": ["viettel", "viettelpost"],
       "keywords": ["viettel telecom", "viettel post", "my viettel", "đổi điểm viettel++"],
-      "domains": ["viettel.vn", "vietteltelecom.vn", "viettelpost.com.vn", "viettelmoney.vn", "viettelpay.vn"]
+      "domains": ["viettel.vn", "vietteltelecom.vn", "viettelpost.com.vn", "viettelmoney.vn", "viettelpay.vn", "viettelstore.vn"]
     },
     {
       "name": "VNPost / Bưu điện Việt Nam",
@@ -186,7 +186,7 @@
       "name": "Lazada Việt Nam",
       "tokens": ["lazada"],
       "keywords": ["lazada việt nam", "mua sắm trực tuyến lazada"],
-      "domains": ["lazada.vn"]
+      "domains": ["lazada.vn", "lzd.co"]
     },
     {
       "name": "Tiki",
@@ -222,13 +222,13 @@
       "name": "ĐH FPT",
       "tokens": ["fptedu"],
       "keywords": ["đại học fpt", "fpt university"],
-      "domains": ["fpt.edu.vn", "fpt.com", "fptshop.com.vn"]
+      "domains": ["fpt.edu.vn"]
     },
     {
       "name": "PayPal",
       "tokens": ["paypal"],
       "keywords": ["log in to your paypal account", "paypal"],
-      "domains": ["paypal.com"]
+      "domains": ["paypal.com", "paypal.me"]
     },
     {
       "name": "Netflix",
@@ -351,6 +351,12 @@
       "domains": ["grab.com"]
     },
     {
+      "name": "Cục Cảnh sát giao thông (CSGT)",
+      "tokens": ["csgt"],
+      "keywords": ["cục cảnh sát giao thông", "tra cứu phạt nguội", "phạt nguội csgt"],
+      "domains": ["csgt.vn", "csgt.bocongan.gov.vn"]
+    },
+    {
       "name": "Giao Hàng Nhanh (GHN)",
       "tokens": ["ghn"],
       "keywords": ["giao hàng nhanh", "ghn express"],
@@ -360,7 +366,7 @@
       "name": "Giao Hàng Tiết Kiệm (GHTK)",
       "tokens": ["ghtk"],
       "keywords": ["giao hàng tiết kiệm"],
-      "domains": ["ghtk.vn"]
+      "domains": ["ghtk.vn", "giaohangtietkiem.vn"]
     },
     {
       "name": "J&T Express",
@@ -444,19 +450,157 @@
       "name": "WhatsApp",
       "tokens": ["whatsapp"],
       "keywords": ["whatsapp"],
-      "domains": ["whatsapp.com"]
+      "domains": ["whatsapp.com", "wa.me"]
     },
     {
       "name": "Amazon",
       "tokens": ["amazon"],
       "keywords": ["amazon.com"],
-      "domains": ["amazon.com"]
+      "domains": ["amazon.com", "amazon.work"]
     },
     {
       "name": "Binance",
       "tokens": ["binance"],
       "keywords": ["sàn binance", "binance exchange"],
       "domains": ["binance.com"]
+    },
+    {
+      "name": "FPT (Tập đoàn, FPT Telecom)",
+      "tokens": ["fpttelecom"],
+      "keywords": ["tập đoàn fpt", "fpt telecom", "internet fpt"],
+      "domains": ["fpt.com", "fpt.com.vn", "fpt.vn"]
+    },
+    {
+      "name": "FPT Shop",
+      "tokens": ["fptshop"],
+      "keywords": ["fpt shop"],
+      "domains": ["fptshop.com.vn"]
+    },
+    {
+      "name": "Garena (Liên Quân Mobile, Free Fire)",
+      "tokens": ["garena", "lienquan", "freefire"],
+      "keywords": ["garena", "liên quân mobile", "free fire", "quân huy", "kim cương free fire"],
+      "domains": ["garena.vn", "garena.com", "lienquan.garena.vn", "ff.garena.vn"]
+    },
+    {
+      "name": "Steam",
+      "tokens": ["steampowered", "steamcommunity"],
+      "keywords": ["steam community", "steam guard"],
+      "domains": ["steampowered.com", "steamcommunity.com"]
+    },
+    {
+      "name": "Roblox",
+      "tokens": ["roblox"],
+      "keywords": ["roblox", "robux"],
+      "domains": ["roblox.com"]
+    },
+    {
+      "name": "BaoViet Bank",
+      "tokens": ["baovietbank"],
+      "keywords": ["baoviet bank", "ngân hàng bảo việt"],
+      "domains": ["baovietbank.vn"]
+    },
+    {
+      "name": "BVBank (Bản Việt)",
+      "tokens": ["bvbank"],
+      "keywords": ["bvbank", "ngân hàng bản việt"],
+      "domains": ["bvbank.net.vn"]
+    },
+    {
+      "name": "PGBank",
+      "tokens": ["pgbank"],
+      "keywords": ["pgbank", "ngân hàng thịnh vượng và phát triển"],
+      "domains": ["pgbank.com.vn"]
+    },
+    {
+      "name": "Saigonbank",
+      "tokens": ["saigonbank"],
+      "keywords": ["saigonbank", "ngân hàng sài gòn công thương"],
+      "domains": ["saigonbank.com.vn"]
+    },
+    {
+      "name": "Bac A Bank",
+      "tokens": ["bacabank"],
+      "keywords": ["bac a bank", "ngân hàng bắc á"],
+      "domains": ["baca-bank.vn"]
+    },
+    {
+      "name": "NCB",
+      "tokens": ["ncb"],
+      "keywords": ["ngân hàng quốc dân", "ncb bank"],
+      "domains": ["ncb-bank.vn"]
+    },
+    {
+      "name": "VietABank",
+      "tokens": ["vietabank"],
+      "keywords": ["vietabank", "ngân hàng việt á"],
+      "domains": ["vietabank.com.vn"]
+    },
+    {
+      "name": "Vietbank",
+      "tokens": ["vietbank"],
+      "keywords": ["vietbank", "ngân hàng việt nam thương tín"],
+      "domains": ["vietbank.com.vn"]
+    },
+    {
+      "name": "GPBank",
+      "tokens": ["gpbank"],
+      "keywords": ["gpbank", "ngân hàng dầu khí toàn cầu"],
+      "domains": ["gpbank.com.vn"]
+    },
+    {
+      "name": "CBBank",
+      "tokens": ["cbbank"],
+      "keywords": ["cbbank", "ngân hàng xây dựng"],
+      "domains": ["cbbank.vn"]
+    },
+    {
+      "name": "VRB (Ngân hàng Việt Nga)",
+      "tokens": ["vrbank"],
+      "keywords": ["ngân hàng liên doanh việt nga"],
+      "domains": ["vrbank.com.vn"]
+    },
+    {
+      "name": "SCB (Sài Gòn)",
+      "tokens": ["scb"],
+      "keywords": ["ngân hàng tmcp sài gòn", "scb bank"],
+      "domains": ["scb.com.vn"]
+    },
+    {
+      "name": "Shinhan Bank Việt Nam",
+      "tokens": ["shinhan"],
+      "keywords": ["shinhan bank", "ngân hàng shinhan"],
+      "domains": ["shinhan.com.vn"]
+    },
+    {
+      "name": "HSBC Việt Nam",
+      "tokens": ["hsbc"],
+      "keywords": ["hsbc việt nam"],
+      "domains": ["hsbc.com.vn"]
+    },
+    {
+      "name": "Standard Chartered Việt Nam",
+      "tokens": ["standardchartered"],
+      "keywords": ["standard chartered"],
+      "domains": ["sc.com", "standardchartered.com", "standardchartered.com.vn"]
+    },
+    {
+      "name": "UOB Việt Nam",
+      "tokens": ["uob"],
+      "keywords": ["uob việt nam"],
+      "domains": ["uob.com.vn"]
+    },
+    {
+      "name": "Woori Bank Việt Nam",
+      "tokens": ["wooribank"],
+      "keywords": ["woori bank"],
+      "domains": ["wooribank.com.vn"]
+    },
+    {
+      "name": "Wikipedia / Wikimedia",
+      "tokens": ["wikipedia", "wikimedia"],
+      "keywords": ["wikipedia", "bách khoa toàn thư mở"],
+      "domains": ["wikipedia.org", "wikimedia.org", "wiktionary.org"]
     }
   ],
   "user_content_hosts": {
@@ -465,7 +609,7 @@
       "docs.google.com", "sites.google.com", "drive.google.com", "script.google.com", "forms.gle",
       "groups.google.com", "github.io", "gist.github.com",
       "=facebook.com", "=www.facebook.com", "=m.facebook.com", "=web.facebook.com", "fb.com",
-      "=zalo.me", "t.me", "tiktok.com", "youtube.com", "youtu.be", "linkedin.com",
+      "=zalo.me", "t.me", "tiktok.com", "youtube.com", "youtu.be", "fb.me", "m.me", "fb.watch", "wa.me", "maps.app.goo.gl", "linkedin.com",
       "discord.gg", "=discord.com", "instagram.com", "forms.office.com", "forms.microsoft.com",
       "onedrive.live.com", "sharepoint.com"
     ]

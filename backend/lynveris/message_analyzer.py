@@ -7,7 +7,9 @@ from uuid import uuid4
 
 from .brand_registry import free_hosting_suffix, is_trusted_host, lure_token_in_host, match_brand
 from .community_db import lookup_entity
+from .lookalike import url_findings
 from .scoring import verdict_for_score
+from .url_normalize import ODD_DOTS, NotAWebLink, browser_view, refang, strip_invisible
 from .urls import UrlError, inspect_url, parse_url
 
 
@@ -176,9 +178,45 @@ URGENCY_CUES_RAW = (
 URGENCY_CUES = re.compile(URGENCY_CUES_RAW, re.IGNORECASE)
 URGENCY_CUES_ASCII = re.compile(_strip_vn_accents(URGENCY_CUES_RAW), re.IGNORECASE)
 
+# Suffixes accepted for an address written without http:// (same list as the app's
+# url_input.dart), so "TP.HCM" or "v.v" are not taken for links.
+BARE_SUFFIXES = (
+    "vn|com|net|org|info|biz|top|xyz|cc|icu|vip|click|online|site|live|shop|store|co|me|io|app|"
+    "link|asia|pro|club|fun|buzz|sbs|cyou|bond|win|mobi|tk|ml|ga|cf|gq|tv|ly|gl|gd|to|us|page|dev|"
+    "website|space|tech|rest|lol|cfd|work|today|life|world|group|cloud|email|support|help|news|"
+    "games|best|bet|cam|loan|monster|quest|beauty|homes|mom|pics|uno|bar|lat|pw|su|kim|vin|city|"
+    "zone|global|network|center|company|agency|digital|plus|run|ink|cn|ru|ws|ai|one|at|id"
+)
 URL_REGEX = re.compile(
-    r"(?:https?://[^\s<>\"'()]+|\b(?:[a-z0-9-]+\.)+(?:vn|com|net|org|top|xyz|cc|icu|vip|click|online|site|live|shop|co|me|ly|at|id)(?:/[^\s<>\"'()]*)?)",
+    r"(?:https?://[^\s<>\"'()]+|(?<![@\w.\-/])(?:[a-z0-9-]+\.)+(?:"
+    + BARE_SUFFIXES
+    + r")\b(?![.\-]\w)(?::\d{2,5})?(?:/[^\s<>\"'()]*)?)",
     re.IGNORECASE,
+)
+# "hotro@vietcombank-hotro.com": the domain of an e-mail that is not a free mail provider.
+EMAIL_REGEX = re.compile(r"(?<![\w.%+\-])[\w.%+\-]+@((?:[a-z0-9-]+\.)+[a-z]{2,24})\b", re.I)
+MAIL_PROVIDERS = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "yahoo.com",
+        "yahoo.com.vn",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "msn.com",
+        "icloud.com",
+        "me.com",
+        "proton.me",
+        "protonmail.com",
+        "zoho.com",
+        "aol.com",
+        "gmx.com",
+        "mail.com",
+        "yandex.com",
+        "qq.com",
+        "163.com",
+    }
 )
 
 VN_PHONE_REGEX = re.compile(r"(?<!\d)(?:\+?84|0)(?:3|5|7|8|9|24|28)\d{7,8}\b")
@@ -193,10 +231,18 @@ BANK_CONTEXT_REGEX = re.compile(_strip_vn_accents(BANK_CONTEXT_RAW), re.IGNORECA
 
 def extract_message_entities(text: str) -> dict:
     urls: list[str] = []
-    for m in URL_REGEX.finditer(text):
+    # Read links the way a phone opens them: drop invisible characters, map full-width dots,
+    # undo "hxxps://abc[.]top" so a disguised link is still found.
+    readable = refang(strip_invisible(text or "").translate(ODD_DOTS))
+    for m in URL_REGEX.finditer(readable):
         raw_u = m.group(0).rstrip(".,;:!?)]}")
         full_u = raw_u if "://" in raw_u else f"https://{raw_u}"
         if full_u not in urls:
+            urls.append(full_u)
+    for m in EMAIL_REGEX.finditer(readable):
+        domain = m.group(1).lower()
+        full_u = f"https://{domain}/"
+        if domain not in MAIL_PROVIDERS and full_u not in urls:
             urls.append(full_u)
 
     phones: list[str] = []
@@ -229,24 +275,34 @@ def assess_message_urls(urls: list[str], model=None) -> list[dict]:
     results: list[dict] = []
     for raw in urls:
         try:
-            parsed = parse_url(raw)
-        except UrlError:
+            # "https://evil.top\\@bank.vn" must be judged as evil.top, not dropped as unreadable.
+            readable, notes = browser_view(raw)
+            parsed = parse_url(readable)
+        except (UrlError, NotAWebLink):
             continue
+        trick = next((n for n in notes if n.level == "danger"), None)
         host = parsed.hostname
         brand = match_brand(host)
         strong = [s.title for s in inspect_url(parsed).signals if s.severity == "strong"]
         lure = lure_token_in_host(host)
         free_host = free_hosting_suffix(host)
+        lookalike = url_findings(parsed.original)
+        lookalike_danger = [f for f in lookalike if f.level == "danger"]
+        lookalike_warning = [f for f in lookalike if f.level == "warning" and f.points >= 16]
         ml_alert = False
         if model is not None and not is_trusted_host(host):
             try:
                 prediction = model.predict(parsed.original)
-                ml_alert = bool(getattr(prediction, "alert", False))
+                ml_alert = bool(
+                    prediction.get("alert") and not prediction.get("low_support")
+                    if isinstance(prediction, dict)
+                    else getattr(prediction, "alert", False)
+                )
             except Exception:
                 ml_alert = False
-        if lure or strong:
+        if lure or strong or lookalike_danger or trick:
             level = "danger"
-        elif free_host or ml_alert:
+        elif free_host or ml_alert or lookalike_warning:
             level = "warning"
         else:
             level = "info"
@@ -260,6 +316,9 @@ def assess_message_urls(urls: list[str], model=None) -> list[dict]:
                 "strong_signals": strong[:3],
                 "free_hosting": free_host,
                 "ml_alert": ml_alert,
+                "lookalike": trick.title
+                if trick
+                else next((f.title for f in (*lookalike_danger, *lookalike_warning)), None),
                 "level": level,
             }
         )
@@ -363,7 +422,7 @@ def analyze_scam_message(text: str, community_engine, model=None) -> dict:
     if danger_links:
         link = danger_links[0]
         score = max(score + 34, 72)
-        why = (
+        why = link["lookalike"] or (
             f"chứa từ '{link['lure_token']}' nhưng không thuộc tổ chức chính thức"
             if link["lure_token"]
             else "; ".join(link["strong_signals"])
@@ -384,7 +443,9 @@ def analyze_scam_message(text: str, community_engine, model=None) -> dict:
                 "code": "risky_link",
                 "title": "Đường link trong tin nhắn cần kiểm tra kỹ",
                 "evidence": (
-                    f"{link['hostname']}: trang dựng trên dịch vụ web miễn phí ({link['free_hosting']})"
+                    f"{link['hostname']}: {link['lookalike']}"
+                    if link["lookalike"]
+                    else f"{link['hostname']}: trang dựng trên dịch vụ web miễn phí ({link['free_hosting']})"
                     if link["free_hosting"]
                     else f"{link['hostname']}: mô hình học máy cảnh báo cấu trúc URL"
                 )[:140],

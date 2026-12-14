@@ -217,6 +217,7 @@ class FamilyWatchService : Service() {
         "entity_lookup" -> "vừa tra cứu trúng STK/SĐT bị tố cáo"
         "vietqr_scam" -> "vừa quét mã QR chuyển khoản đáng ngờ"
         "link_intercept" -> "vừa bấm vào link lừa đảo"
+        "message_link" -> "vừa nhận tin nhắn có link lừa đảo"
         else -> "vừa kiểm tra một link lừa đảo"
     }
 

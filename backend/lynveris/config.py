@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./lynveris.db"
     google_api_key: str = ""
     model_directory: str = ""
+    # v2 URL model (stacked n-grams + boosting). Falls back to the v1 model when missing.
+    model_v2_directory: str = "artifacts/model-url-v2"
     cors_origins: list[str] = ["http://localhost:8080", "http://127.0.0.1:8080"]
     rate_limit_per_minute: int = Field(default=30, ge=1, le=600)
     auto_create_dev_database: bool = True

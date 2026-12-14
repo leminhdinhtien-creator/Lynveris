@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'build_config.dart';
 import 'family_watch_bridge.dart';
+import 'message_guard.dart';
 import 'voice_bridge.dart';
 
 abstract class KeyValueStorage {
@@ -30,6 +31,7 @@ class AppStore extends ChangeNotifier {
       useThreat = false,
       enableSandbox = false,
       voiceAlertEnabled = true,
+      messageGuardEnabled = false,
       researchConsent = false;
   double textScale = 1;
   String apiBase = defaultApiBase;
@@ -50,6 +52,7 @@ class AppStore extends ChangeNotifier {
       saveHistory = settings['history'] == true;
       enableSandbox = settings['sandbox'] == true;
       voiceAlertEnabled = settings['voiceAlert'] != false;
+      messageGuardEnabled = settings['messageGuard'] == true;
       familyCode = (settings['familyCode'] as String?) ?? '';
       familyMemberName = (settings['familyMemberName'] as String?) ?? '';
       familyRole = (settings['familyRole'] as String?) ?? 'protected';
@@ -113,11 +116,12 @@ class AppStore extends ChangeNotifier {
       VoiceBridge.defaultApiBase = apiBase;
     }
     await persist();
-    await _syncFamilyWatch();
+    await _syncNative();
   }
 
-  /// Keeps the native background SOS watcher in step with the family-room role.
-  Future<void> _syncFamilyWatch() async {
+  /// Keeps the native background services (family SOS watcher, message shield) in step
+  /// with the settings they read.
+  Future<void> _syncNative() async {
     if (storage is! DeviceStorage) return;
     await FamilyWatchBridge.sync(
       apiBase: apiBase,
@@ -125,11 +129,20 @@ class AppStore extends ChangeNotifier {
       memberName: familyMemberName,
       role: familyRole,
     );
+    await MessageGuardBridge.sync(
+      enabled: messageGuardEnabled,
+      apiBase: apiBase,
+      familyCode: familyCode,
+      memberName: familyMemberName,
+      useThreat: useThreat,
+      voice: voiceAlertEnabled,
+    );
   }
 
   Future<void> setThreatLookup(bool enabled) async {
     useThreat = enabled;
     await persist();
+    await _syncNative();
   }
 
   Future<void> setSandboxMode(bool enabled) async {
@@ -140,6 +153,14 @@ class AppStore extends ChangeNotifier {
   Future<void> setVoiceAlert(bool enabled) async {
     voiceAlertEnabled = enabled;
     await persist();
+    await _syncNative();
+  }
+
+  /// Switches the automatic check of links in incoming messages on or off.
+  Future<void> setMessageGuard(bool enabled) async {
+    messageGuardEnabled = enabled;
+    await persist();
+    await _syncNative();
   }
 
   Future<void> setFamilyRoom({
@@ -151,14 +172,14 @@ class AppStore extends ChangeNotifier {
     familyMemberName = memberName.trim();
     familyRole = role;
     await persist();
-    await _syncFamilyWatch();
+    await _syncNative();
   }
 
   Future<void> leaveFamilyRoom() async {
     familyCode = '';
     familyMemberName = '';
     await persist();
-    await _syncFamilyWatch();
+    await _syncNative();
   }
 
   Future<void> persist() async {
@@ -170,6 +191,7 @@ class AppStore extends ChangeNotifier {
       'history': saveHistory,
       'sandbox': enableSandbox,
       'voiceAlert': voiceAlertEnabled,
+      'messageGuard': messageGuardEnabled,
       'familyCode': familyCode,
       'familyMemberName': familyMemberName,
       'familyRole': familyRole,
@@ -209,7 +231,7 @@ class AppStore extends ChangeNotifier {
       VoiceBridge.defaultApiBase = apiBase;
     }
     await persist();
-    await _syncFamilyWatch();
+    await _syncNative();
   }
 
   Future<void> setHistory(bool value) async {

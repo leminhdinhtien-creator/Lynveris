@@ -1,6 +1,7 @@
 """Lynveris 2.0 FastAPI router: Deep Sandbox URL Analysis, Multi-entity Lookup, VietQR/Screenshot AI & Admin."""
 
 import asyncio
+import re
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,13 +34,16 @@ from .community_db import (
     acknowledge_family_alert,
     confirm_report,
     create_scam_report,
+    create_url_feedback,
     get_family_dashboard,
     get_report_detail,
     join_family_room,
     list_my_reports,
     list_reports,
+    list_url_feedback,
     lookup_entity,
     moderate_report,
+    moderate_url_feedback,
     record_and_fetch_domain_history,
     record_family_sos_alert,
 )
@@ -53,7 +57,8 @@ from .multi_intel import run_multi_source_intel
 from .qr_scanner import BANK_BINS, sanitize_and_compress_image
 from .sandbox import get_sandbox_video_bytes, run_sandbox_inspection
 from .schemas import ThreatResult, UrlInfo
-from .scoring import verdict_for_score
+from .scoring import HIGH_RISK_MIN, verdict_for_score
+from .url_normalize import NotAWebLink, browser_view
 from .urls import UrlError, inspect_url, parse_url
 from .voice_tts import (
     build_natural_url_voice_warning,
@@ -70,6 +75,8 @@ class DeepAnalyzeRequest(BaseModel):
     family_code: str | None = Field(default=None, max_length=24)
     member_name: str | None = Field(default=None, max_length=80)
     intercepted_click: bool = False
+    # Found by the phone itself in an incoming message notification, not checked by the user.
+    auto_detected: bool = False
     message_context: str | None = Field(default=None, max_length=12000)
 
 
@@ -97,6 +104,15 @@ class FamilyJoinRequest(BaseModel):
     deletion_token: str = Field(default="", max_length=128)
 
 
+class UrlFeedbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(min_length=4, max_length=1024)
+    user_label: Literal["safe", "scam"]
+    shown_verdict: Literal["high", "caution", "no_signs", "insufficient"]
+    shown_score: int = Field(ge=0, le=100)
+    note: str | None = Field(default=None, max_length=300)
+
+
 class ModerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["approved", "rejected", "pending"]
@@ -106,6 +122,29 @@ class ModerateRequest(BaseModel):
 class GeminiConfigRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     gemini_api_key: str = Field(min_length=20, max_length=220)
+
+
+_TRAILING_PUNCT = ".,;:!?…\"'“”‘’»>"
+_PAIRS = {")": "(", "]": "[", "}": "{"}
+_DOMAIN_LIKE = re.compile(r"[\w-]\.[a-z]{2,}(?:[/:?#]|$)", re.IGNORECASE)
+
+
+def clean_pasted_url(text: str) -> str:
+    """Drop punctuation that came from the sentence a link was copied out of.
+
+    "https://shopee.vn," and "(xem https://tiki.vn)." are common when people copy from chat.
+    A closing bracket is kept when the address itself opened it (wiki links use them).
+    """
+    url = (text or "").strip().strip("<>\"'“”‘’«»").lstrip("([{")
+    while url:
+        last = url[-1]
+        if last in _TRAILING_PUNCT:
+            url = url[:-1]
+        elif last in _PAIRS and url.count(_PAIRS[last]) < url.count(last):
+            url = url[:-1]
+        else:
+            break
+    return url
 
 
 def _url_info_dict(parsed) -> dict:
@@ -120,6 +159,19 @@ _SANDBOX_SLOTS = asyncio.Semaphore(2)
 async def _bounded_sandbox(url: str, timeout_sec: float) -> dict:
     async with _SANDBOX_SLOTS:
         return await run_sandbox_inspection(url, enable_browser=True, timeout_sec=timeout_sec)
+
+
+def _model_v2(request: Request):
+    model = getattr(request.app.state, "model_v2", None)
+    return model if (model is not None and model.ready) else None
+
+
+def _predict_url(request: Request, url: str) -> dict:
+    """v2 model when its artifact validated, otherwise the locked v1 model."""
+    v2 = _model_v2(request)
+    if v2 is not None:
+        return v2.predict(url)
+    return request.app.state.model.predict(url).model_dump()
 
 
 def build_v2_router() -> APIRouter:
@@ -158,6 +210,10 @@ def build_v2_router() -> APIRouter:
             "version": __version__,
             "sandbox_enabled": settings.sandbox_enabled,
             "ml_model": "ready" if model.pipeline is not None else "unavailable",
+            "ml_model_v2": "ready" if _model_v2(request) is not None else "unavailable",
+            "ml_model_v2_version": (
+                _model_v2(request).manifest["version"] if _model_v2(request) else None
+            ),
             "threat_configured": settings.threat_configured,
             "gemini_configured": bool(settings.gemini_api_key),
             "gemini_model": settings.gemini_model,
@@ -172,21 +228,36 @@ def build_v2_router() -> APIRouter:
 
     @router.post("/v2/analyze-url")
     async def analyze_url_deep(payload: DeepAnalyzeRequest, request: Request):
-        raw_url = payload.url.strip()
-        if "://" not in raw_url:
-            raw_url = "https://" + raw_url
+        def read_link(text: str):
+            # Read the text as the browser will open it ("\\" -> "/", hxxp[.] -> http.,
+            # invisible characters dropped) and keep each trick as a reason.
+            url, notes = browser_view(text)
+            return parse_url(url), [n.as_dict() for n in notes]
+
         try:
-            p_init = parse_url(raw_url)
-        except UrlError as exc:
+            p_init, input_notes = read_link(payload.url)
+        except NotAWebLink as exc:
             raise HTTPException(422, str(exc)) from None
+        except UrlError as exc:
+            # Only when the text cannot be read as an address, drop the punctuation of the
+            # sentence it was copied from ("https://shopee.vn," / "(https://tiki.vn).").
+            cleaned = clean_pasted_url(payload.url)
+            # "xem https://tiki.vn nhé": a sentence holding exactly one address.
+            links = [w for w in cleaned.split() if "://" in w or _DOMAIN_LIKE.search(w)]
+            try:
+                p_init, input_notes = read_link(
+                    clean_pasted_url(links[0]) if len(links) == 1 else cleaned
+                )
+            except (UrlError, NotAWebLink):
+                raise HTTPException(422, str(exc)) from None
 
         settings = request.app.state.settings
         source = request.app.state.source
-        model = request.app.state.model
+        model = _model_v2(request) or request.app.state.model
         comm_eng = request.app.state.community_engine
 
         init_inspection = inspect_url(p_init)
-        pred_init = model.predict(p_init.original).model_dump()
+        pred_init = _predict_url(request, p_init.original)
 
         use_sb = payload.enable_sandbox and settings.sandbox_enabled
         sandbox_task = (
@@ -229,7 +300,7 @@ def build_v2_router() -> APIRouter:
 
         same_target = p_final.fetch_url == p_init.fetch_url
         final_inspection = init_inspection if same_target else inspect_url(p_final)
-        pred_final = pred_init if same_target else model.predict(p_final.original).model_dump()
+        pred_final = pred_init if same_target else _predict_url(request, p_final.original)
 
         # Run TLS, RDAP domain age, IP summary, Community DB, and Threat lookup on final unwrapped URL in parallel!
         tls_task = inspect_tls_certificate(p_final.hostname, p_final.scheme, p_final.port)
@@ -293,6 +364,7 @@ def build_v2_router() -> APIRouter:
             community_initial=comm_init,
             community_final=comm_final,
             multi_intel=multi_intel_res,
+            input_notes=input_notes,
             gemini_api_key=settings.gemini_api_key,
             gemini_model=settings.gemini_model,
         )
@@ -363,13 +435,22 @@ def build_v2_router() -> APIRouter:
         )
 
         family_alert = None
-        if payload.family_code and synthesis["risk_score"] >= 50:
+        # A link the phone caught by itself rings the family only when it is clearly a scam:
+        # nobody chose to check it, so "be careful" links stay on the device.
+        family_min = HIGH_RISK_MIN if payload.auto_detected else 50
+        if payload.auto_detected:
+            alert_kind = "message_link"
+        elif payload.intercepted_click:
+            alert_kind = "link_intercept"
+        else:
+            alert_kind = "link_scan"
+        if payload.family_code and synthesis["risk_score"] >= family_min:
             family_alert = await run_in_threadpool(
                 record_family_sos_alert,
                 comm_eng,
                 family_code=payload.family_code,
                 member_name=payload.member_name,
-                alert_kind="link_intercept" if payload.intercepted_click else "link_scan",
+                alert_kind=alert_kind,
                 verdict=synthesis["verdict"],
                 risk_score=synthesis["risk_score"],
                 target_display=p_final.hostname,
@@ -448,7 +529,10 @@ def build_v2_router() -> APIRouter:
         comm_eng = request.app.state.community_engine
         try:
             res = await run_in_threadpool(
-                analyze_scam_message, payload.message, comm_eng, request.app.state.model
+                analyze_scam_message,
+                payload.message,
+                comm_eng,
+                _model_v2(request) or request.app.state.model,
             )
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
@@ -545,6 +629,7 @@ def build_v2_router() -> APIRouter:
                 raw_bytes=raw_bytes,
                 user_note=note[:1000],
                 community_engine=comm_eng,
+                url_model=_model_v2(request) or request.app.state.model,
                 gemini_api_key=settings.gemini_api_key,
                 gemini_model=settings.gemini_model,
             )
@@ -710,6 +795,45 @@ def build_v2_router() -> APIRouter:
         )
         if not updated:
             raise HTTPException(404, "Không tìm thấy hồ sơ phản ánh.")
+        return updated
+
+    # ---------------- RESULT FEEDBACK (labelled data for the next model) ----------------
+    @router.post("/v2/feedback")
+    def submit_url_feedback(payload: UrlFeedbackRequest, request: Request):
+        try:
+            return create_url_feedback(
+                request.app.state.community_engine,
+                url=payload.url,
+                user_label=payload.user_label,
+                shown_verdict=payload.shown_verdict,
+                shown_score=payload.shown_score,
+                note=payload.note,
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @router.get("/admin/api/feedback")
+    def admin_list_feedback(
+        request: Request,
+        status: str = Query(default="pending", max_length=20),
+        x_admin_passcode: str | None = Header(default=None),
+    ):
+        _require_admin(request, x_admin_passcode)
+        return list_url_feedback(request.app.state.community_engine, status=status)
+
+    @router.post("/admin/api/feedback/{feedback_id}/moderate")
+    def admin_moderate_feedback(
+        feedback_id: str,
+        payload: ModerateRequest,
+        request: Request,
+        x_admin_passcode: str | None = Header(default=None),
+    ):
+        _require_admin(request, x_admin_passcode)
+        updated = moderate_url_feedback(
+            request.app.state.community_engine, feedback_id, payload.action
+        )
+        if not updated:
+            raise HTTPException(404, "Không tìm thấy phản hồi.")
         return updated
 
     @router.post("/admin/api/config/gemini")

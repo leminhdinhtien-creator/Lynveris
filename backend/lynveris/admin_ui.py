@@ -183,6 +183,23 @@ ADMIN_HTML = """<!DOCTYPE html>
       </div>
       <div id="reportList">Đang tải dữ liệu...</div>
     </div>
+
+    <div class="panel">
+      <h2>🧠 Phản Hồi "Kết Quả Sai" (Dữ liệu cho lần học máy tiếp theo)</h2>
+      <p style="font-size:13px;color:var(--muted);">Người dùng báo link bị cảnh báo nhầm hoặc bị bỏ sót. Chỉ phản hồi đã duyệt mới được
+        dùng làm dữ liệu học (lệnh <code>python -m lynveris.ml.feedback export</code> rồi <code>python -m lynveris.ml.train_v2 --feedback ... --promote</code>).
+        Duyệt không làm thay đổi kết quả ngay; mô hình mới chỉ thay mô hình cũ khi tốt hơn trên tập kiểm định.</p>
+      <div class="toolbar">
+        <select id="fbStatus" onchange="loadFeedback()">
+          <option value="pending" selected>⏳ Chờ duyệt</option>
+          <option value="approved">✅ Đã duyệt (dùng để học)</option>
+          <option value="rejected">❌ Đã từ chối</option>
+          <option value="all">Tất cả</option>
+        </select>
+        <button class="btn-outline" onclick="loadFeedback()">Tải lại</button>
+      </div>
+      <div id="feedbackList">Đang tải dữ liệu...</div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -349,9 +366,50 @@ ADMIN_HTML = """<!DOCTYPE html>
         btn.textContent = "Phân tích Sandbox";
       }
     }
+    async function loadFeedback() {
+      const st = document.getElementById("fbStatus").value;
+      const box = document.getElementById("feedbackList");
+      const r = await fetch(`/admin/api/feedback?status=${st}`, { headers: headers() });
+      if (!r.ok) {
+        box.innerHTML = `<p style="color:var(--danger);font-weight:700;">Không tải được phản hồi (kiểm tra mã quản trị).</p>`;
+        return;
+      }
+      const data = await r.json();
+      if (!data.items.length) {
+        box.innerHTML = `<p style="color:var(--muted);padding:16px 0;">Không có phản hồi nào trong bộ lọc hiện tại.</p>`;
+        return;
+      }
+      const shown = { high: "Nguy cơ cao", caution: "Cần thận trọng", no_signs: "Chưa thấy dấu hiệu", insufficient: "Chưa đủ dữ liệu" };
+      box.innerHTML = data.items.map(item => `
+        <div class="report-card">
+          <div class="report-top">
+            <div>
+              <span class="badge b-type">${item.user_label === "safe" ? "NGƯỜI DÙNG: LINK AN TOÀN" : "NGƯỜI DÙNG: LINK LỪA ĐẢO"}</span>
+              <span class="badge">${esc(item.status)}</span>
+              <span style="font-size:12px;color:var(--muted);margin-left:8px;">App đã báo: ${esc(shown[item.shown_verdict] || item.shown_verdict)} (${item.shown_score}/100)</span>
+            </div>
+          </div>
+          <div class="target-box">${esc(item.url)}</div>
+          ${item.note ? `<p style="font-size:14px;">${esc(item.note)}</p>` : ""}
+          <div class="actions">
+            <button class="btn-approve" onclick="moderateFeedback('${esc(item.id)}', 'approved')">✅ Đúng, dùng để học</button>
+            <button class="btn-reject" onclick="moderateFeedback('${esc(item.id)}', 'rejected')">❌ Không đúng</button>
+          </div>
+        </div>`).join("");
+    }
+    async function moderateFeedback(id, action) {
+      const r = await fetch(`/admin/api/feedback/${id}/moderate`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ action })
+      });
+      notify(r.ok ? "Đã cập nhật phản hồi." : "Lỗi cập nhật. Kiểm tra lại mã quản trị.");
+      if (r.ok) loadFeedback();
+    }
     function loadAll() {
       loadCapabilities();
       loadReports();
+      loadFeedback();
     }
     loadAll();
   </script>

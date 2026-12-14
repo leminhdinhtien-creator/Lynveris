@@ -3,16 +3,48 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 const ink = Color(0xFF0F172A);
-const night = Color(0xFF0F1D3A);
-const brandBlue = Color(0xFF2563EB);
-const brandIndigo = Color(0xFF1D4ED8);
+const night = Color(0xFF0A1022);
+const brandBlue = Color(0xFF3B5BFD);
+const brandIndigo = Color(0xFF3350F0);
 const brandSky = Color(0xFF0EA5E9);
-const paper = Color(0xFFF4F7FC);
+const paper = Color(0xFFF3F5FA);
 const teal = Color(0xFF059669);
 const aqua = Color(0xFF38BDF8);
-const muted = Color(0xFF64748B);
-const edge = Color(0xFFE2E8F0);
+const muted = Color(0xFF5B6578);
+const edge = Color(0xFFE6EAF2);
 const moon = Color(0xFFCBD5E1);
+const hairline = Color(0xFFEEF1F6);
+const glowCyan = Color(0xFF22D3EE);
+
+/// Two soft layers: a tight contact shadow and a wide ambient one.
+const softShadow = [
+  BoxShadow(color: Color(0x0A0F172A), blurRadius: 2, offset: Offset(0, 1)),
+  BoxShadow(color: Color(0x100F172A), blurRadius: 24, offset: Offset(0, 8)),
+];
+const raisedShadow = [
+  BoxShadow(color: Color(0x0D0F172A), blurRadius: 2, offset: Offset(0, 1)),
+  BoxShadow(color: Color(0x1F0F172A), blurRadius: 44, offset: Offset(0, 20)),
+];
+
+/// Dark base and two glow colours for a verdict hero.
+({Color base, Color glow, Color glow2}) verdictGlow(String v) => switch (v) {
+  'high' => (
+    base: const Color(0xFF4C0519),
+    glow: const Color(0xFFF43F5E),
+    glow2: const Color(0xFFFB923C),
+  ),
+  'caution' => (
+    base: const Color(0xFF431407),
+    glow: const Color(0xFFF59E0B),
+    glow2: const Color(0xFFF43F5E),
+  ),
+  'no_signs' => (
+    base: const Color(0xFF032B22),
+    glow: const Color(0xFF10B981),
+    glow2: glowCyan,
+  ),
+  _ => (base: night, glow: brandBlue, glow2: glowCyan),
+};
 
 ThemeData lynverisTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: brandBlue).copyWith(
@@ -27,8 +59,8 @@ ThemeData lynverisTheme() {
     onSecondaryContainer: brandIndigo,
   );
   final inputBorder = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(16),
-    borderSide: const BorderSide(color: Color(0xFFD6E0EE)),
+    borderRadius: BorderRadius.circular(18),
+    borderSide: const BorderSide(color: Color(0xFFDCE3EE)),
   );
   return ThemeData(
     useMaterial3: true,
@@ -40,15 +72,16 @@ ThemeData lynverisTheme() {
       displayColor: ink,
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.white,
+      backgroundColor: paper,
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      scrolledUnderElevation: 0.5,
+      scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         color: ink,
-        fontSize: 18.5,
+        fontSize: 18,
         fontWeight: FontWeight.w800,
+        letterSpacing: -.2,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -59,25 +92,42 @@ ThemeData lynverisTheme() {
         elevation: 0,
         textStyle: const TextStyle(
           fontSize: 15.5,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -.1,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: ink,
-        minimumSize: const Size(48, 48),
-        side: const BorderSide(color: Color(0xFFCBD5E1)),
+        backgroundColor: Colors.white,
+        minimumSize: const Size(48, 50),
+        side: const BorderSide(color: Color(0xFFDCE3EE)),
         textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: brandBlue,
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      thumbColor: WidgetStateProperty.all(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? brandBlue
+            : const Color(0xFFCBD3E1),
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: const Color(0xFFF1F5F9),
-      selectedColor: const Color(0xFFDBEAFE),
-      side: const BorderSide(color: Color(0xFFE2E8F0)),
+      backgroundColor: const Color(0xFFF1F4F9),
+      selectedColor: const Color(0xFFE0E7FF),
+      side: const BorderSide(color: Color(0xFFE6EAF2)),
       labelStyle: const TextStyle(
         color: ink,
         fontSize: 13,
@@ -87,7 +137,7 @@ ThemeData lynverisTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFFF8FAFC),
+      fillColor: const Color(0xFFFAFBFF),
       hintStyle: const TextStyle(
         color: Color(0xFF94A3B8),
         fontSize: 14.5,
@@ -97,8 +147,12 @@ ThemeData lynverisTheme() {
       border: inputBorder,
       enabledBorder: inputBorder,
       focusedBorder: inputBorder.copyWith(
-        borderSide: const BorderSide(color: brandBlue, width: 1.7),
+        borderSide: const BorderSide(color: brandBlue, width: 1.6),
       ),
+    ),
+    expansionTileTheme: const ExpansionTileThemeData(
+      shape: Border(),
+      collapsedShape: Border(),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 66,
@@ -166,7 +220,7 @@ class ModernPillTabs extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
-      color: const Color(0xFFE8EEF7),
+      color: const Color(0xFFF1F4F9),
       borderRadius: BorderRadius.circular(16),
     ),
     child: Row(
@@ -181,15 +235,20 @@ class ModernPillTabs extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 8,
-                  vertical: 10,
+                  vertical: 12,
                 ),
                 decoration: BoxDecoration(
                   color: i == selectedIndex ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12.5),
+                  borderRadius: BorderRadius.circular(12),
                   boxShadow: i == selectedIndex
                       ? const [
                           BoxShadow(
                             color: Color(0x140F172A),
+                            blurRadius: 2,
+                            offset: Offset(0, 1),
+                          ),
+                          BoxShadow(
+                            color: Color(0x0F0F172A),
                             blurRadius: 8,
                             offset: Offset(0, 2),
                           ),
@@ -210,9 +269,9 @@ class ModernPillTabs extends StatelessWidget {
                       Text(
                         items[i].label,
                         style: TextStyle(
-                          color: i == selectedIndex ? brandIndigo : muted,
+                          color: i == selectedIndex ? brandBlue : muted,
                           fontWeight: i == selectedIndex
-                              ? FontWeight.w800
+                              ? FontWeight.w700
                               : FontWeight.w600,
                           fontSize: 13,
                         ),
@@ -246,21 +305,21 @@ class PrimaryGradientButton extends StatelessWidget {
     final enabled = onPressed != null;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         gradient: enabled
             ? const LinearGradient(
-                colors: [brandIndigo, brandBlue, Color(0xFF0284C7)],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
+                colors: [Color(0xFF5674FF), brandIndigo],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               )
             : null,
         color: enabled ? null : const Color(0xFFCBD5E1),
         boxShadow: enabled
             ? const [
                 BoxShadow(
-                  color: Color(0x362563EB),
-                  blurRadius: 16,
-                  offset: Offset(0, 6),
+                  color: Color(0x613B5BFD),
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
                 ),
               ]
             : null,
@@ -268,12 +327,12 @@ class PrimaryGradientButton extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           onTap: onPressed,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
+            constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -281,15 +340,15 @@ class PrimaryGradientButton extends StatelessWidget {
                     data: const IconThemeData(color: Colors.white, size: 20),
                     child: icon,
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 10),
                   Flexible(
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
                         letterSpacing: -.1,
                       ),
                     ),
@@ -309,9 +368,13 @@ class SurfaceCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(17),
+    this.radius = 24,
+    this.raised = false,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final double radius;
+  final bool raised;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -319,19 +382,160 @@ class SurfaceCard extends StatelessWidget {
     padding: padding,
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xFFE6ECF5)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x0A0F172A),
-          blurRadius: 20,
-          offset: Offset(0, 6),
-        ),
-      ],
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: const Color(0xFFEDF0F6)),
+      boxShadow: raised ? raisedShadow : softShadow,
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );
 }
+
+/// A soft radial light used behind dark panels.
+class GlowOrb extends StatelessWidget {
+  const GlowOrb({
+    super.key,
+    required this.color,
+    required this.size,
+    this.opacity = .55,
+  });
+  final Color color;
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            color.withValues(alpha: opacity),
+            color.withValues(alpha: opacity * .42),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, .42, 1],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Dark panel with two glow orbs and an optional faint shield watermark.
+class GlowPanel extends StatelessWidget {
+  const GlowPanel({
+    super.key,
+    required this.child,
+    this.base = night,
+    this.glow = brandBlue,
+    this.glow2 = glowCyan,
+    this.borderRadius = const BorderRadius.all(Radius.circular(28)),
+    this.padding = const EdgeInsets.all(18),
+    this.watermark = false,
+    this.shadow = true,
+  });
+  final Widget child;
+  final Color base, glow, glow2;
+  final BorderRadius borderRadius;
+  final EdgeInsetsGeometry padding;
+  final bool watermark, shadow;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: base,
+      borderRadius: borderRadius,
+      boxShadow: shadow
+          ? [
+              BoxShadow(
+                color: base.withValues(alpha: .30),
+                blurRadius: 30,
+                offset: const Offset(0, 12),
+              ),
+            ]
+          : null,
+    ),
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned(
+          right: -110,
+          top: -120,
+          child: GlowOrb(color: glow, size: 320, opacity: .62),
+        ),
+        Positioned(
+          left: -130,
+          bottom: -150,
+          child: GlowOrb(color: glow2, size: 300, opacity: .30),
+        ),
+        if (watermark)
+          const Positioned(
+            right: -34,
+            top: 60,
+            child: IgnorePointer(
+              child: CustomPaint(
+                size: Size(200, 226),
+                painter: _ShieldOutlinePainter(),
+              ),
+            ),
+          ),
+        Padding(
+          padding: padding,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ShieldOutlinePainter extends CustomPainter {
+  const _ShieldOutlinePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    Path shield(double inset) {
+      final w = size.width, h = size.height;
+      final l = inset, r = w - inset, t = inset, b = h - inset;
+      final mid = w / 2;
+      return Path()
+        ..moveTo(mid, t)
+        ..lineTo(r, t + (b - t) * .14)
+        ..lineTo(r, t + (b - t) * .44)
+        ..cubicTo(r, t + (b - t) * .72, mid + (r - mid) * .55, b - 8, mid, b)
+        ..cubicTo(
+          mid - (mid - l) * .55,
+          b - 8,
+          l,
+          t + (b - t) * .72,
+          l,
+          t + (b - t) * .44,
+        )
+        ..lineTo(l, t + (b - t) * .14)
+        ..close();
+    }
+
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.white.withValues(alpha: .10)
+      ..strokeWidth = 5;
+    canvas.drawPath(shield(4), line);
+    canvas.drawPath(shield(30), line..strokeWidth = 3);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Translucent chip or box that sits on a dark glow panel.
+BoxDecoration glassDecoration({double radius = 18, double alpha = .09}) =>
+    BoxDecoration(
+      color: Colors.white.withValues(alpha: alpha),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: Colors.white.withValues(alpha: .15)),
+    );
 
 /// Signature Lynveris Brand Mark (Option 1: Interlocking L+V Monogram Shield).
 class LynverisLogoMark extends StatelessWidget {
@@ -466,10 +670,14 @@ class Glyph extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: color.withValues(alpha: .11),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [color.withValues(alpha: .09), color.withValues(alpha: .19)],
+      ),
       borderRadius: BorderRadius.circular(size * .32),
     ),
-    child: Icon(icon, size: size * .52, color: color),
+    child: Icon(icon, size: size * .5, color: color),
   );
 }
 
@@ -601,70 +809,48 @@ class MissionHeader extends StatelessWidget {
   final Color accent;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF172554), Color(0xFF1D4ED8), Color(0xFF0284C7)],
-      ),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x241D4ED8),
-          blurRadius: 18,
-          offset: Offset(0, 8),
+  Widget build(BuildContext context) => GlowPanel(
+    borderRadius: BorderRadius.circular(26),
+    padding: const EdgeInsets.fromLTRB(20, 18, 18, 20),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SignalLabel(label, color: accent),
+              const SizedBox(height: 6),
+              Text(
+                title.replaceAll('\n', ' '),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.4,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                description,
+                style: const TextStyle(
+                  color: Color(0xFFB4BED3),
+                  fontSize: 13.5,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        Container(
+          width: 50,
+          height: 50,
+          decoration: glassDecoration(radius: 16, alpha: .1),
+          child: Icon(icon, color: Colors.white, size: 25),
         ),
       ],
-    ),
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 17),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SignalLabel(label, color: accent),
-                const SizedBox(height: 5),
-                Text(
-                  title.replaceAll('\n', ' '),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -.3,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    color: Color(0xFFDBEAFE),
-                    fontSize: 12.8,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .16),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.white.withValues(alpha: .22)),
-            ),
-            child: Icon(icon, color: Colors.white, size: 25),
-          ),
-        ],
-      ),
     ),
   );
 }
@@ -703,93 +889,104 @@ class _ScanPanelState extends State<ScanPanel>
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF172554), Color(0xFF0F172A)],
+    builder: (context, constraints) => Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: night),
+        const Positioned(
+          right: -140,
+          top: -150,
+          child: GlowOrb(color: brandBlue, size: 420, opacity: .5),
         ),
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: math.max(0, constraints.maxHeight - 44),
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SignalLabel('LYNVERIS  ·  PHÂN TÍCH ĐA TẦNG'),
-                  const SizedBox(height: 8),
-                  RadarArt(
-                    size: constraints.maxHeight < 470 ? 168 : 220,
-                    rotation: MediaQuery.disableAnimationsOf(context)
-                        ? null
-                        : _rotation,
-                  ),
-                  const SizedBox(height: 8),
-                  Semantics(
-                    liveRegion: true,
-                    child: const Text(
-                      'Đang kiểm tra đường link…',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        height: 1.25,
-                        fontWeight: FontWeight.w800,
-                      ),
+        const Positioned(
+          left: -160,
+          bottom: -170,
+          child: GlowOrb(color: glowCyan, size: 380, opacity: .22),
+        ),
+        SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, constraints.maxHeight - 44),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SignalLabel('LYNVERIS  ·  PHÂN TÍCH ĐA TẦNG'),
+                    const SizedBox(height: 8),
+                    RadarArt(
+                      size: constraints.maxHeight < 470 ? 168 : 220,
+                      rotation: MediaQuery.disableAnimationsOf(context)
+                          ? null
+                          : _rotation,
                     ),
-                  ),
-                  if (widget.host.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .1),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        widget.host,
+                    const SizedBox(height: 8),
+                    Semantics(
+                      liveRegion: true,
+                      child: const Text(
+                        'Đang kiểm tra đường link…',
                         textAlign: TextAlign.center,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(
-                          color: Color(0xFF93C5FD),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          height: 1.25,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Đang mở thử an toàn trong Sandbox & đối chiếu 12 nguồn an ninh…',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: moon, height: 1.5, fontSize: 13.5),
-                  ),
-                  const SizedBox(height: 18),
-                  TextButton.icon(
-                    onPressed: widget.onBack,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(48, 48),
+                    if (widget.host.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          widget.host,
+                          textAlign: TextAlign.center,
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(
+                            color: Color(0xFF93C5FD),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Đang mở thử an toàn trong Sandbox & đối chiếu 12 nguồn an ninh…',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: moon,
+                        height: 1.5,
+                        fontSize: 13.5,
+                      ),
                     ),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Quay lại'),
-                  ),
-                ],
+                    const SizedBox(height: 18),
+                    TextButton.icon(
+                      onPressed: widget.onBack,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: const Text('Quay lại'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     ),
   );
 }

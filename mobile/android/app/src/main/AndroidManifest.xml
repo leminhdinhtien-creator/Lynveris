@@ -62,6 +62,23 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Family scam SOS alerts: keeps the guardian device notified in real time when a protected relative opens a scam link or message." />
         </service>
+        <!-- Message shield: reads new SMS / Zalo / Messenger notifications only after the user
+             grants "Notification access", and checks the links in incoming messages. -->
+        <service
+            android:name="vn.lynveris.lynveris.MessageGuardService"
+            android:label="Lynveris tự bắt link trong tin nhắn"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting" />
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing|silent" />
+        </service>
         <receiver
             android:name="vn.lynveris.lynveris.FamilyWatchBootReceiver"
             android:exported="false">

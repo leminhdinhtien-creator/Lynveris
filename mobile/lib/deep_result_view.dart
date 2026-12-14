@@ -319,6 +319,19 @@ class _DeepResultBodyState extends State<DeepResultBody> {
             onInspectIp: _openIpModal,
           ),
         ],
+        if (widget.store != null && widget.api != null) ...[
+          const SizedBox(height: 14),
+          _ResultFeedbackCard(
+            api: widget.api!,
+            store: widget.store!,
+            url:
+                (initialUrl['original'] as String?) ??
+                (finalUrl['original'] as String?) ??
+                '',
+            verdict: verdict,
+            score: (r['risk_score'] as num?)?.round() ?? 0,
+          ),
+        ],
         if (widget.onReportThisUrl != null) ...[
           const SizedBox(height: 14),
           SurfaceCard(
@@ -1186,267 +1199,352 @@ class _ScoreHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = verdictColor(verdict);
-    final tint = switch (verdict) {
-      'high' => const Color(0xFFFEF2F2),
-      'caution' => const Color(0xFFFFFBEB),
-      'no_signs' => const Color(0xFFECFDF5),
-      _ => const Color(0xFFF1F5F9),
-    };
+    final glow = verdictGlow(verdict);
+    final scoreInk = Color.lerp(verdictColor(verdict), ink, .25)!;
+    const soft = Color(0xD9FFFFFF);
     final modeBadge = aiMode.contains('gemini')
         ? 'GEMINI MULTIMODAL AI · 12 NGUỒN'
         : 'PHÂN TÍCH ĐA TẦNG · 12 NGUỒN AN NINH';
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [tint, Colors.white],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: .28)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A0F172A),
-            blurRadius: 20,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    modeBadge,
-                    style: const TextStyle(
-                      color: brandIndigo,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: .6,
-                    ),
-                  ),
+    return GlowPanel(
+      base: glow.base,
+      glow: glow.glow,
+      glow2: glow.glow2,
+      borderRadius: BorderRadius.circular(28),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: glassDecoration(radius: 999, alpha: .1),
+              child: Text(
+                modeBadge,
+                style: const TextStyle(
+                  color: Color(0xE6FFFFFF),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: .6,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 5.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Điểm rủi ro: $score/100',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 15),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox(
-                        width: 64,
-                        height: 64,
-                        child: CircularProgressIndicator(
-                          value: (score.clamp(4, 100)) / 100.0,
-                          strokeWidth: 6,
-                          backgroundColor: color.withValues(alpha: .14),
-                          valueColor: AlwaysStoppedAnimation<Color>(color),
-                        ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _ScoreRing(score: score),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
                       ),
-                      Column(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            '$score',
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              height: 1,
-                            ),
-                          ),
-                          const Text(
-                            '/100',
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
+                          Icon(verdictIcon(verdict), size: 14, color: scoreInk),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              switch (verdict) {
+                                'high' => 'NGUY CƠ CAO',
+                                'caution' => 'CẦN THẬN TRỌNG',
+                                'no_signs' => 'CHƯA THẤY DẤU HIỆU',
+                                _ => 'CHƯA ĐỦ THÔNG TIN',
+                              },
+                              style: TextStyle(
+                                color: scoreInk,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: .5,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 20.5,
-                      height: 1.22,
-                      fontWeight: FontWeight.w900,
                     ),
-                  ),
-                ),
-              ],
-            ),
-            if (aiHeadline.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                aiHeadline,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                  height: 1.4,
-                ),
-              ),
-            ],
-            if (aiExplanation.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                aiExplanation,
-                style: const TextStyle(color: ink, height: 1.5),
-              ),
-            ],
-            const SizedBox(height: 12),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .9),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: edge),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Eyebrow(
-                      domainChanged
-                          ? 'MÁY CHỦ ĐÍCH SAU CHUYỂN HƯỚNG'
-                          : 'MÁY CHỦ THỰC TẾ',
-                    ),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      finalHost,
-                      textDirection: TextDirection.ltr,
+                    const SizedBox(height: 10),
+                    Text(
+                      'Điểm rủi ro: $score/100',
                       style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 17,
-                      ),
-                    ),
-                    if (domainChanged && initialHost.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Chuyển hướng từ tên miền ban đầu: $initialHost',
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            if (familyAlertSent) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFEEF0),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0xFFA83331).withValues(alpha: .3),
-                  ),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.notifications_active_rounded,
-                      color: Color(0xFFA83331),
-                      size: 18,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Đã tự động gửi báo động ĐỎ về Phòng Bảo Vệ Gia Đình!',
-                        style: TextStyle(
-                          color: Color(0xFFA83331),
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12.5,
-                        ),
+                        color: soft,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
                       ),
                     ),
                   ],
                 ),
               ),
             ],
-            const SizedBox(height: 10),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Text(
-                  'Quét lúc $checkedAt',
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      onPressed: onSpeak,
-                      icon: const Icon(Icons.volume_up_rounded, size: 18),
-                      label: const Text('Đọc loa'),
-                    ),
-                    TextButton.icon(
-                      onPressed: onShare,
-                      icon: const Icon(Icons.ios_share_rounded, size: 18),
-                      label: const Text('Chia sẻ'),
-                    ),
-                  ],
-                ),
-              ],
+          ),
+          const SizedBox(height: 16),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                height: 1.22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+          if (aiHeadline.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              aiHeadline,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 15.5,
+                height: 1.4,
+              ),
             ),
           ],
+          if (aiExplanation.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              aiExplanation,
+              style: const TextStyle(color: soft, height: 1.55, fontSize: 14),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: glassDecoration(radius: 18, alpha: .1),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.link_rounded,
+                      size: 16,
+                      color: Color(0xCCFFFFFF),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        domainChanged
+                            ? 'MÁY CHỦ ĐÍCH SAU CHUYỂN HƯỚNG'
+                            : 'MÁY CHỦ THỰC TẾ',
+                        style: const TextStyle(
+                          color: Color(0xB3FFFFFF),
+                          fontSize: 10.5,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SelectableText(
+                  finalHost,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                  ),
+                ),
+                if (domainChanged && initialHost.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Chuyển hướng từ tên miền ban đầu: $initialHost',
+                    style: const TextStyle(
+                      color: soft,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (familyAlertSent) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0x33F43F5E),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0x66FB7185)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.notifications_active_rounded,
+                    color: Color(0xFFFECDD3),
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Đã tự động gửi báo động ĐỎ về Phòng Bảo Vệ Gia Đình!',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroAction(
+                  icon: Icons.volume_up_rounded,
+                  label: 'Đọc loa',
+                  onTap: onSpeak,
+                  filled: true,
+                  ink: glow.base,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _HeroAction(
+                  icon: Icons.ios_share_rounded,
+                  label: 'Chia sẻ',
+                  onTap: onShare,
+                  ink: glow.base,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Quét lúc $checkedAt',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xA6FFFFFF), fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// White ring on a translucent track; the score sits in the middle.
+class _ScoreRing extends StatelessWidget {
+  const _ScoreRing({required this.score});
+  final int score;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 104,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: Color(0x2E000000),
+          ),
+        ),
+        SizedBox.square(
+          dimension: 96,
+          child: CircularProgressIndicator(
+            value: score.clamp(4, 100) / 100.0,
+            strokeWidth: 9,
+            strokeCap: StrokeCap.round,
+            backgroundColor: Colors.white.withValues(alpha: .16),
+            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+          ),
+        ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$score',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 32,
+                fontWeight: FontWeight.w800,
+                height: 1,
+                letterSpacing: -.5,
+              ),
+            ),
+            const SizedBox(height: 3),
+            const Text(
+              '/100 rủi ro',
+              style: TextStyle(
+                color: Color(0xCCFFFFFF),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _HeroAction extends StatelessWidget {
+  const _HeroAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.ink,
+    this.filled = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color ink;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = filled ? ink : Colors.white;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: filled
+          ? BorderSide.none
+          : BorderSide(color: Colors.white.withValues(alpha: .2)),
+    );
+    return Material(
+      color: filled ? Colors.white : Colors.white.withValues(alpha: .1),
+      shape: shape,
+      child: InkWell(
+        customBorder: shape,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 19, color: fg),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: fg,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1529,7 +1627,9 @@ class _AiForensicDossierCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 4,
             children: [
               const Text(
                 'Điểm rủi ro: ',
@@ -2665,6 +2765,113 @@ class _KvRow extends StatelessWidget {
           value,
           style: const TextStyle(fontWeight: FontWeight.w600, height: 1.4),
         ),
+      ],
+    ),
+  );
+}
+
+/// Lets the user say the verdict was wrong. Admin-approved answers become
+/// labelled data for the next model training (they do not change this result).
+class _ResultFeedbackCard extends StatefulWidget {
+  const _ResultFeedbackCard({
+    required this.api,
+    required this.store,
+    required this.url,
+    required this.verdict,
+    required this.score,
+  });
+
+  final ApiClient api;
+  final AppStore store;
+  final String url, verdict;
+  final int score;
+
+  @override
+  State<_ResultFeedbackCard> createState() => _ResultFeedbackCardState();
+}
+
+class _ResultFeedbackCardState extends State<_ResultFeedbackCard> {
+  bool _sending = false;
+  bool _sent = false;
+
+  bool get _flagged => widget.verdict == 'high' || widget.verdict == 'caution';
+
+  Future<void> _send() async {
+    final userSaysSafe = _flagged;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Báo kết quả sai?'),
+        content: Text(
+          userSaysSafe
+              ? 'Bạn chắc chắn trang này an toàn? Đường link sẽ được gửi cho quản trị viên xem xét. '
+                    'Nếu đúng, Lynveris dùng nó để học và bớt báo nhầm.'
+              : 'Bạn biết chắc trang này lừa đảo? Đường link sẽ được gửi cho quản trị viên xem xét. '
+                    'Nếu đúng, Lynveris dùng nó để học và nhận ra các trang tương tự.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Gửi'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      await widget.api.submitUrlFeedback(
+        store: widget.store,
+        url: widget.url,
+        userSaysSafe: userSaysSafe,
+        shownVerdict: widget.verdict,
+        shownScore: widget.score,
+      );
+      if (!mounted) return;
+      setState(() => _sent = true);
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SurfaceCard(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle(Icons.school_outlined, 'Kết quả này có đúng không?'),
+        const SizedBox(height: 8),
+        Text(
+          _sent ? 'Cảm ơn bạn! Phản hồi đã được gửi để quản trị viên xem xét.' : 'Phản hồi của bạn giúp mô hình học máy của Lynveris chính xác hơn sau mỗi lần huấn luyện.',
+          style: const TextStyle(color: muted, height: 1.45),
+        ),
+        if (!_sent && widget.url.startsWith('http')) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _sending ? null : _send,
+            icon: Icon(
+              _flagged
+                  ? Icons.thumb_up_alt_outlined
+                  : Icons.report_gmailerrorred_outlined,
+            ),
+            label: Text(
+              _sending
+                  ? 'Đang gửi...'
+                  : _flagged
+                  ? 'Báo nhầm: trang này an toàn'
+                  : 'Bỏ sót: trang này lừa đảo',
+            ),
+          ),
+        ],
       ],
     ),
   );

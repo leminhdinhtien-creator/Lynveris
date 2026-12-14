@@ -111,6 +111,10 @@ def _extract_name_attr(name: x509.Name, oid) -> str | None:
     return str(attrs[0].value) if attrs else None
 
 
+# OpenSSL: unable to get issuer certificate (2), ... locally (20), unable to verify leaf (21).
+_CHAIN_GAP_CODES = {2, 20, 21}
+
+
 def _sync_fetch_tls(hostname: str, port: int = 443, timeout: float = 4.0) -> dict:
     ctx = ssl.create_default_context()
     try:
@@ -119,6 +123,15 @@ def _sync_fetch_tls(hostname: str, port: int = 443, timeout: float = 4.0) -> dic
                 der_bytes = tls_sock.getpeercert(binary_form=True)
                 protocol = tls_sock.version()
     except ssl.SSLCertVerificationError as exc:
+        if getattr(exc, "verify_code", None) in _CHAIN_GAP_CODES:
+            # The server left out an intermediate certificate. Browsers fetch it themselves
+            # (AIA), so the page opens normally there: not a sign of a fake site.
+            return {
+                "status": "chain_incomplete",
+                "valid": None,
+                "detail": "Máy chủ không gửi đủ chuỗi chứng chỉ trung gian; trình duyệt vẫn tự bổ "
+                "sung được nên không tính là dấu hiệu xấu.",
+            }
         return {
             "status": "invalid_cert",
             "valid": False,
@@ -184,8 +197,14 @@ async def inspect_tls_certificate(hostname: str, scheme: str, port: int | None) 
         }
     try:
         await resolve_public_ips(hostname)
-    except SsrfBlockedError:
-        raise
+    except SsrfBlockedError as exc:
+        # Never connect to a private address. Some networks also answer 127.0.0.1 for blocked
+        # domains, so this is reported, not treated as a scam sign.
+        return {
+            "status": "private_address",
+            "valid": None,
+            "detail": f"Không kiểm tra chứng chỉ: {exc}",
+        }
     except ValueError as exc:
         return {
             "status": "dns_failed",

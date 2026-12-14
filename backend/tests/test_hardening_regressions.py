@@ -23,7 +23,7 @@ from lynveris.brand_registry import (
 from lynveris.community_db import community_engine, init_community_db
 from lynveris.config import Settings
 from lynveris.message_analyzer import analyze_scam_message
-from lynveris.multi_intel import _check_domain_dnsbl, run_multi_source_intel
+from lynveris.multi_intel import _check_domain_dnsbl, _dnsbl_status, run_multi_source_intel
 from lynveris.scoring import verdict_for_score
 from lynveris.urls import inspect_url, parse_url
 from lynveris.v2_router import _url_info_dict
@@ -233,11 +233,31 @@ async def test_dnsbl_refusal_code_is_unavailable_not_clean():
     assert res["status"] == "unavailable"
 
 
-async def test_dnsbl_listing_is_malicious():
+async def test_dnsbl_phishing_listing_is_malicious():
     res = await _check_domain_dnsbl(
-        _FixedResolver(["127.0.1.2"]), "bad.example", "Spamhaus DBL", "z", "c"
+        _FixedResolver(["127.0.1.4"]), "bad.example", "Spamhaus DBL", "dbl.spamhaus.org", "c"
     )
     assert res["status"] == "malicious"
+
+
+@pytest.mark.parametrize(
+    ("zone", "codes", "expected"),
+    [
+        ("dbl.spamhaus.org", ["127.0.1.2"], "suspicious"),  # spam domain, not phishing
+        ("dbl.spamhaus.org", ["127.0.1.104"], "suspicious"),  # abused legitimate site
+        ("dbl.spamhaus.org", ["127.0.1.5"], "malicious"),
+        ("multi.surbl.org", ["127.0.0.8"], "malicious"),  # PH bit
+        ("multi.surbl.org", ["127.0.0.24"], "malicious"),  # PH + MW
+        ("multi.surbl.org", ["127.0.0.64"], "suspicious"),  # ABUSE
+        ("multi.uribl.com", ["127.0.0.2"], "suspicious"),  # black = spam
+        ("multi.uribl.com", ["127.0.0.8"], "info"),  # red: hcmus.edu.vn false alarm
+        ("multi.uribl.com", ["127.0.0.4"], "info"),  # grey
+        ("multi.uribl.com", ["127.0.0.1"], "unavailable"),  # refused
+        ("multi.uribl.com", [], "clean"),
+    ],
+)
+def test_dnsbl_codes_follow_list_documentation(zone, codes, expected):
+    assert _dnsbl_status(zone, codes)[0] == expected
 
 
 async def test_offline_intel_counts_no_external_sources():

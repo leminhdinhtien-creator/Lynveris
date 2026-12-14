@@ -19,6 +19,7 @@ from .community_db import community_engine, init_community_db
 from .config import Settings
 from .database import Base, cleanup, delete_events, engine_for, record_event
 from .model import UrlModel
+from .model_v2 import UrlModelV2
 from .openphish import OpenPhishCommunity
 from .phishtank import PhishTankSnapshot
 from .schemas import CheckRequest, CheckResult, ThreatResult
@@ -114,6 +115,7 @@ def create_app(settings: Settings | None = None):
     feeds = [candidate for candidate in sources if candidate is not google]
     default_feeds = CombinedSources(*feeds) if settings.server_feeds_default and feeds else None
     model = UrlModel(settings.model_directory)
+    model_v2 = UrlModelV2(settings.model_v2_directory)
     is_release = settings.deployment_mode == "release"
     if is_release and model.pipeline is None:
         raise RuntimeError("Release model is missing or incompatible with this runtime.")
@@ -155,6 +157,7 @@ def create_app(settings: Settings | None = None):
         redirect_slashes=False,
     )
     app.state.engine, app.state.source, app.state.model = engine, source, model
+    app.state.model_v2 = model_v2
     app.state.settings = settings
     app.state.community_engine = comm_engine
     app.add_middleware(RequestGuard, limit=settings.rate_limit_per_minute)

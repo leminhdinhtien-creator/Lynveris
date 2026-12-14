@@ -184,6 +184,57 @@ async def _check_hudson_rock(registered_domain: str) -> dict:
     }
 
 
+def _dnsbl_status(zone: str, codes: list[str]) -> tuple[str, str]:
+    """Read a DNS blocklist answer by its documented return codes.
+
+    * Spamhaus DBL: 127.0.1.4/5/6 phishing, malware, botnet -> malicious; 127.0.1.2 spam and
+      127.0.1.10x "abused legitimate" (a real site that was hacked or misused) -> suspicious;
+      127.255.255.x -> query refused.
+    * SURBL multi (bitmask on 127.0.0.x): 8 phishing, 16 malware -> malicious; 64 abuse,
+      128 cracked site -> suspicious; 127.0.0.1 -> query refused.
+    * URIBL multi (bitmask on 127.0.0.x): 2 black (seen in spam) -> suspicious; 4 grey and
+      8 red (bulk mail senders, new or "pending" domains) -> info only; 127.0.0.1 -> refused.
+
+    Spam lists describe e-mail, not web pages, so only explicit phishing/malware codes may
+    decide a verdict on their own.
+    """
+    refused = [c for c in codes if c.startswith("127.255.255.") or c == "127.0.0.1"]
+    hits = [c for c in codes if c not in refused]
+    if not hits:
+        if refused:
+            return (
+                "unavailable",
+                "Máy chủ danh sách từ chối truy vấn (DNS công cộng hoặc hết hạn mức)",
+            )
+        return "clean", "Chưa ghi nhận (không bị liệt kê)"
+    if "spamhaus" in zone:
+        if any(c in {"127.0.1.4", "127.0.1.5", "127.0.1.6"} for c in hits):
+            return "malicious", f"Bị liệt kê là tên miền lừa đảo/mã độc ({', '.join(hits)})"
+        if any(c.startswith("127.0.1.10") for c in hits):
+            return "suspicious", f"Trang hợp pháp từng bị lợi dụng để phát tán ({', '.join(hits)})"
+        return "suspicious", f"Bị liệt kê là tên miền gửi thư rác ({', '.join(hits)})"
+    mask = 0
+    for c in hits:
+        try:
+            mask |= int(c.rsplit(".", 1)[-1])
+        except ValueError:
+            continue
+    if "surbl" in zone:
+        if mask & (8 | 16):
+            return "malicious", f"Bị liệt kê là tên miền lừa đảo/mã độc ({', '.join(hits)})"
+        if mask & (64 | 128):
+            return "suspicious", f"Trang bị lợi dụng hoặc bị xâm nhập ({', '.join(hits)})"
+        return "info", f"Mã trả về không thuộc nhóm lừa đảo ({', '.join(hits)})"
+    if "uribl" in zone:
+        if mask & 2:
+            return "suspicious", f"Danh sách đen thư rác URIBL ({', '.join(hits)})"
+        return (
+            "info",
+            f"Danh sách xám/đỏ URIBL (gửi thư hàng loạt, không phải lừa đảo) ({', '.join(hits)})",
+        )
+    return "suspicious", f"Bị liệt kê ({', '.join(hits)})"
+
+
 async def _check_domain_dnsbl(
     resolver: dns.asyncresolver.Resolver,
     domain: str,
@@ -193,31 +244,8 @@ async def _check_domain_dnsbl(
 ) -> dict:
     try:
         ans = await resolver.resolve(f"{domain}.{zone}", "A")
-        codes = [str(r) for r in ans]
-        # Query refused / public-resolver / quota answers (Spamhaus 127.255.255.x,
-        # URIBL & SURBL 127.0.0.1) mean the list did not answer for this lookup.
-        refused = [c for c in codes if c.startswith("127.255.255.") or c == "127.0.0.1"]
-        real_hits = [c for c in codes if c not in refused]
-        if refused and not real_hits:
-            return {
-                "name": name,
-                "category": category,
-                "status": "unavailable",
-                "detail": "Máy chủ danh sách từ chối truy vấn (DNS công cộng hoặc hết hạn mức)",
-            }
-        if real_hits:
-            return {
-                "name": name,
-                "category": category,
-                "status": "malicious",
-                "detail": f"Cảnh báo tên miền độc hại ({', '.join(real_hits)})",
-            }
-        return {
-            "name": name,
-            "category": category,
-            "status": "clean",
-            "detail": "Chưa ghi nhận (không bị liệt kê)",
-        }
+        status, detail = _dnsbl_status(zone, [str(r) for r in ans])
+        return {"name": name, "category": category, "status": status, "detail": detail}
     except dns.resolver.NXDOMAIN:
         return {
             "name": name,

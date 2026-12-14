@@ -14,8 +14,17 @@ from .brand_registry import (
     match_brand,
 )
 from .community_db import lookup_entity
+from .lookalike import (
+    age_is_meaningful,
+    embedded_destinations,
+    redirector_name,
+    url_findings,
+    url_parts,
+)
 from .qr_scanner import BANK_BINS, decode_qr_codes_from_bytes, sanitize_and_compress_image
 from .scoring import verdict_for_score
+
+DOMAIN_SPAM_LISTS = frozenset({"Spamhaus DBL", "SURBL Multi", "URIBL Blacklist"})
 
 
 def _extract_gemini_bytes(data_uri: str | None) -> tuple[bytes, str] | None:
@@ -152,6 +161,7 @@ async def synthesize_deep_url_verdict(
     community_initial: dict,
     community_final: dict | None,
     multi_intel: dict | None = None,
+    input_notes: list[dict] | None = None,
     gemini_api_key: str = "",
     gemini_model: str = "gemini-3.5-flash-lite",
 ) -> dict:
@@ -161,6 +171,15 @@ async def synthesize_deep_url_verdict(
 
     def add_reason(level: str, title: str, detail: str, layer: str):
         reasons.append({"level": level, "title": title, "detail": detail, "layer": layer})
+
+    # How the link was written (url_normalize.browser_view): "\\" or %2E hiding the real site,
+    # an IP written as one number, invisible characters, a defanged or e-mail form.
+    for note in input_notes or []:
+        if note.get("level") == "danger":
+            score = max(score + 20, int(note.get("floor") or 0))
+        elif note.get("level") == "warning":
+            score += int(note.get("points") or 0)
+        add_reason(note.get("level") or "info", note["title"], note.get("detail") or "", "input")
 
     dom = sandbox.get("dom") or {}
     sandbox_opened = sandbox.get("status") == "captured" and bool(dom)
@@ -172,11 +191,36 @@ async def synthesize_deep_url_verdict(
     # opened the page. A link that only forwards somewhere else (google.com/url?q=..., a
     # parameter holding another address) is not verified until the sandbox saw the real target.
     platform = match_brand(final_host)
+    initial_host_name, initial_path = url_parts(initial_url_info.get("original"))
+    final_host_name, final_path = url_parts(final_info.get("original"))
+    # A forwarding page (google.com/url?q=..., l.facebook.com/l.php?u=...) is never the
+    # destination: even after the sandbox opened it, Google shows its own "redirect notice".
+    forwarding_page = redirector_name(final_host_name, final_path)
+    lookalike_findings = [
+        *url_findings(initial_url_info.get("original") or "", destination_known=sandbox_opened),
+        *url_findings(final_info.get("original") or "", destination_known=True),
+    ]
+    lookalike_danger = any(f.level == "danger" for f in lookalike_findings)
+    # A user page that bounced to the platform's sign-in (sites.google.com/... ->
+    # accounts.google.com/...?continue=<that page>) still carries the page the user was sent.
+    redirected = bool(initial_host_name) and initial_host_name != final_host_name
+    wraps_unofficial = redirected and any(
+        not ((owner := match_brand(url_parts(dest)[0])) and not owner.user_content)
+        for dest in embedded_destinations(final_info.get("original") or "")
+    )
     verified_brand = dom.get("verified_official_brand")
+    # Look-alike domains that redirect to the real bank are a known trick to fool scanners,
+    # so a danger finding on the address also withdraws the "official" label.
     if (
+        (platform and platform.user_content)
+        or forwarding_page
+        or lookalike_danger
+        or wraps_unofficial
+    ):
+        verified_brand = None
+    elif (
         not verified_brand
         and platform
-        and not platform.user_content
         and (sandbox_opened or "embedded_destination" not in signal_codes)
     ):
         verified_brand = platform.as_verified()
@@ -204,11 +248,37 @@ async def synthesize_deep_url_verdict(
         )
 
     # 1. Threat Intelligence (12 Multi-Source Engines) & Community Scam Database
+    intel_sources = (multi_intel or {}).get("sources") or []
     mal_sources = [
         s["name"]
-        for s in ((multi_intel or {}).get("sources") or [])
+        for s in intel_sources
         if s.get("status") == "malicious" and s.get("name") != "Lynveris Cộng đồng"
     ]
+    # Domain spam lists (Spamhaus/SURBL/URIBL) judge a whole registered domain from e-mail
+    # traffic. One such listing must not overturn an organisation's own verified domain;
+    # URL-level phishing feeds still do.
+    if verified_brand and mal_sources and set(mal_sources) <= DOMAIN_SPAM_LISTS:
+        add_reason(
+            "warning",
+            f"Danh sách thư rác liệt kê tên miền này ({', '.join(mal_sources)})",
+            "Tên miền thuộc tổ chức chính thức nên Lynveris không kết luận lừa đảo chỉ từ danh sách "
+            "thư rác; hãy cẩn thận nếu trang đòi mật khẩu hoặc OTP lạ.",
+            "threat_intel",
+        )
+        mal_sources = []
+    suspicious_sources = [
+        s["name"]
+        for s in intel_sources
+        if s.get("status") == "suspicious" and s.get("kind", "external") == "external"
+    ]
+    if suspicious_sources and not mal_sources and not verified_brand:
+        score += min(32, 16 * len(suspicious_sources))
+        add_reason(
+            "warning",
+            f"Bị nghi ngờ trên {len(suspicious_sources)} nguồn: {', '.join(suspicious_sources[:3])}",
+            "Nguồn này ghi nhận tên miền từng gửi thư rác hoặc bị lợi dụng, chưa phải bằng chứng lừa đảo.",
+            "threat_intel",
+        )
     if mal_sources:
         score = max(score, 95)
         add_reason(
@@ -238,12 +308,38 @@ async def synthesize_deep_url_verdict(
         if (community_final and community_final.get("approved_reports_count", 0) > 0)
         else community_initial
     )
-    if comm_hit.get("approved_reports_count", 0) > 0:
+    # A report matches the exact page or any page of the same registered domain. On a scam
+    # domain that is the point (the whole domain is bad); on a large established site
+    # (wikipedia.org, facebook.com, a bank) one report about another page must not condemn
+    # every page, so such a domain-only match is a warning, not a verdict.
+    comm_reports = comm_hit.get("reports") or []
+    comm_exact = any(
+        r.get("normalized_key") == comm_hit.get("normalized_key") for r in comm_reports
+    )
+    comm_established = (
+        platform is not None
+        or is_trusted_host(final_host)
+        or (domain_info.get("age_days") or 0) >= 5 * 365
+    )
+    community_danger = comm_hit.get("approved_reports_count", 0) > 0 and (
+        comm_exact or not comm_established or not comm_reports
+    )
+    if community_danger:
         score = max(score, 94)
         add_reason(
             "danger",
             f"Cộng đồng đã tố cáo ({comm_hit['approved_reports_count']} hồ sơ xác minh)",
             comm_hit["summary"],
+            "community",
+        )
+    elif comm_hit.get("approved_reports_count", 0) > 0:
+        score += 20
+        add_reason(
+            "warning",
+            "Có hồ sơ tố cáo một trang khác trên cùng tên miền",
+            f"Cộng đồng đã tố cáo {comm_hit['approved_reports_count']} địa chỉ thuộc "
+            f"{comm_hit.get('domain_key') or final_host}, nhưng không phải đúng trang này. "
+            "Tên miền này lâu năm hoặc thuộc tổ chức lớn, nên Lynveris không kết luận cả trang là lừa đảo.",
             "community",
         )
     elif comm_hit.get("pending_reports_count", 0) > 0:
@@ -411,6 +507,20 @@ async def synthesize_deep_url_verdict(
                 "lexical",
             )
 
+    # v2 look-alike rules (brand registry): fake spellings, brand + scam word, brand placed in
+    # a sub-domain, hidden destinations behind forwarding links, unexpanded shorteners.
+    lookalike_seen: set[tuple[str, str]] = set()
+    for finding in lookalike_findings:
+        key = (finding.code, finding.host)
+        if key in lookalike_seen:
+            continue
+        lookalike_seen.add(key)
+        if finding.level == "danger":
+            score = max(score + 20, finding.floor)
+        elif finding.level == "warning":
+            score += finding.points
+        add_reason(finding.level, finding.title, finding.detail, "lookalike")
+
     if (dom.get("has_otp_field") or dom.get("has_card_or_id_field")) and not verified_brand:
         score = max(score + 34, 72)
         add_reason(
@@ -465,7 +575,13 @@ async def synthesize_deep_url_verdict(
                 domain_info.get("detail", ""),
                 "infra",
             )
-        elif age_days >= 365:
+        elif (
+            age_days >= 365
+            and age_is_meaningful(final_host_name or final_host, final_path)
+            and not any(r["level"] == "danger" for r in reasons)
+        ):
+            # Age of the registered domain says nothing about a page on a shared platform,
+            # shortener or resold suffix (vn.com), and must not soften a danger finding.
             score = max(5, score - 6)
             add_reason(
                 "safe",
@@ -491,6 +607,14 @@ async def synthesize_deep_url_verdict(
             "infra",
         )
 
+    if tls_info.get("status") == "private_address":
+        add_reason(
+            "info",
+            "Tên miền trỏ về địa chỉ trong mạng nội bộ",
+            "Lynveris không kết nối tới địa chỉ nội bộ. Có thể nhà mạng đang chặn tên miền này "
+            "hoặc link được tạo để dò mạng nhà bạn.",
+            "infra",
+        )
     if tls_info.get("status") in {"invalid_cert", "expired", "no_https"}:
         score += 22 if dom.get("has_password_field") else 14
         add_reason(
@@ -510,14 +634,53 @@ async def synthesize_deep_url_verdict(
             add_reason("danger", s["title"], s["detail"], "lexical")
 
     active_model = model_final or model_initial
-    if active_model.get("status") == "ready" and active_model.get("alert") and not verified_brand:
-        score += 20
-        add_reason(
-            "warning",
-            "Mô hình học máy HistGradientBoosting cảnh báo cấu trúc URL bất thường",
-            f"Điểm phân loại URL ({round(float(active_model.get('score') or 0), 3)}) vượt ngưỡng kiểm định.",
-            "ml_model",
-        )
+    # The URL model reads the shape of an address. On a known platform (youtube.com/watch?v=...,
+    # facebook.com/groups/...) the shape is the platform's, not the author's, so the model only
+    # adds false alarms there; the platform warnings above already cover such pages.
+    if (
+        active_model.get("status") == "ready"
+        and active_model.get("alert")
+        and not verified_brand
+        and platform is None
+    ):
+        ml_score = round(float(active_model.get("score") or 0), 3)
+        if active_model.get("feature_version") == "url-v2":
+            # Two thresholds chosen on validation: "high" keeps false alarms <= 1%, "caution"
+            # <= 3%. Alone, the model can raise a link to caution at most, never to high risk.
+            strong_ml = active_model.get("level") == "high"
+            if active_model.get("low_support"):
+                # The training data had almost no normal sites with this suffix (.vn had one),
+                # so a high score here is extrapolation: keep it as a light hint only.
+                score += 8
+                add_reason(
+                    "info",
+                    "Mô hình học máy chưa đủ dữ liệu cho loại tên miền này",
+                    f"Điểm mô hình {ml_score}, nhưng dữ liệu huấn luyện có rất ít trang hợp lệ cùng "
+                    "đuôi tên miền, nên Lynveris chỉ dùng điểm này như gợi ý nhẹ.",
+                    "ml_model",
+                )
+            else:
+                score += 30 if strong_ml else 16
+                add_reason(
+                    "warning",
+                    "Mô hình học máy nhận ra cấu trúc giống link lừa đảo"
+                    + (" (độ tin cậy cao)" if strong_ml else ""),
+                    f"Mô hình URL v2 (đọc ký tự, tên miền và đường dẫn) cho điểm {ml_score}, vượt "
+                    + (
+                        "ngưỡng chỉ 1% link sạch vượt qua trong tập kiểm định."
+                        if strong_ml
+                        else "ngưỡng chỉ 3% link sạch vượt qua trong tập kiểm định."
+                    ),
+                    "ml_model",
+                )
+        else:
+            score += 20
+            add_reason(
+                "warning",
+                "Mô hình học máy HistGradientBoosting cảnh báo cấu trúc URL bất thường",
+                f"Điểm phân loại URL ({ml_score}) vượt ngưỡng kiểm định.",
+                "ml_model",
+            )
 
     external_clean = int((multi_intel or {}).get("external_clean_count") or 0)
     external_checked = int((multi_intel or {}).get("external_checked_count") or 0)
@@ -527,12 +690,15 @@ async def synthesize_deep_url_verdict(
         and not mal_sources
         and threat_initial.get("status") != "detected"
         and (not threat_final or threat_final.get("status") != "detected")
-        and comm_hit.get("approved_reports_count", 0) == 0
+        and not community_danger
     ):
         score = min(score, 8)
     elif (
         not mal_sources
-        and comm_hit.get("approved_reports_count", 0) == 0
+        and not community_danger
+        and not any(r["level"] == "danger" for r in reasons)
+        # Clean lists for tinyurl.com or google.com say nothing about where the link goes.
+        and age_is_meaningful(final_host_name or final_host, final_path)
         and external_clean >= 6
         and not hosted_platform
         and not free_host
@@ -910,10 +1076,13 @@ async def analyze_screenshot_and_qr(
     raw_bytes: bytes,
     user_note: str,
     community_engine,
+    url_model=None,
     gemini_api_key: str = "",
     gemini_model: str = "gemini-3.5-flash-lite",
 ) -> dict:
     """Scan uploaded screenshot/photo for VietQR, URL QR, scam chat patterns, and lookup Community DB."""
+    from .message_analyzer import assess_message_urls  # local: message_analyzer is heavier
+
     preview_b64, dimensions = sanitize_and_compress_image(raw_bytes, max_side=1024, quality=72)
     qr_items = decode_qr_codes_from_bytes(raw_bytes)
 
@@ -951,26 +1120,49 @@ async def analyze_screenshot_and_qr(
                 findings.append(lookup["summary"])
         elif qr["kind"] == "url":
             lookup = lookup_entity(community_engine, "url", qr["url"])
+            # Same offline rules as a link in a message: fake brand names, hidden hosts, ML.
+            offline = next(iter(assess_message_urls([qr["url"]], url_model)), None)
             entity_checks.append(
                 {
                     "source": "Mã QR chứa đường link",
                     "url": qr["url"],
                     "community_lookup": lookup,
+                    "offline_check": offline,
                 }
             )
             findings.append(f"Phát hiện mã QR dẫn tới đường link: {qr['url']}")
+            level = (offline or {}).get("level")
             if lookup["approved_reports_count"] > 0:
                 risk_score = max(risk_score, 94)
                 findings.append(lookup["summary"])
-            else:
+            elif level == "danger":
+                risk_score = max(risk_score, 88)
+                findings.append(
+                    "Link trong mã QR có dấu hiệu giả mạo: "
+                    + (offline.get("lookalike") or offline.get("lure_token") or "tên miền lạ")
+                )
+            elif level == "warning":
+                risk_score = max(risk_score, 55)
+            elif not (offline or {}).get("official_brand"):
+                # An unknown site behind a QR code still needs checking before paying or logging in.
                 risk_score = max(risk_score, 38)
 
     # Also extract URLs/phones/accounts from user_note if provided
     for url_m in re.findall(r"https?://[^\s<>\"']+", user_note or "", flags=re.IGNORECASE)[:3]:
         lk = lookup_entity(community_engine, "url", url_m)
-        entity_checks.append({"source": "Link trong mô tả", "url": url_m, "community_lookup": lk})
+        offline = next(iter(assess_message_urls([url_m], url_model)), None)
+        entity_checks.append(
+            {
+                "source": "Link trong mô tả",
+                "url": url_m,
+                "community_lookup": lk,
+                "offline_check": offline,
+            }
+        )
         if lk["approved_reports_count"] > 0:
             risk_score = max(risk_score, 92)
+        elif (offline or {}).get("level") == "danger":
+            risk_score = max(risk_score, 85)
 
     ai_mode = "local_qr_and_db"
     ai_headline = ""

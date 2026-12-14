@@ -1,5 +1,7 @@
 # Lynveris
 
+> **Mới tải về, máy chưa cài gì?** Làm theo [HUONG_DAN_CAI_DAT.md](HUONG_DAN_CAI_DAT.md): hướng dẫn từng bước cài Python, Android Studio, Flutter, chạy máy chủ và app trên Windows.
+
 Ứng dụng Android giúp gia đình kiểm tra đường link trong tin nhắn, nhìn rõ hostname thực tế và hiểu lý do cần thận trọng. Flutter → FastAPI → phân tích cấu trúc URL, Unicode, mô hình nếu đã được huấn luyện, và nguồn tin đe doạ khi người dùng bật tra nguồn. Có adapter Google Safe Browsing và OpenPhish Community cho nghiên cứu học thuật/cá nhân. Không cần tài khoản; không đọc SMS, danh bạ hoặc clipboard trong nền. Thiết bị người dùng không tự mở link; chế độ Sandbox của bản 2.0 (tắt mặc định) cho máy chủ mở link trong trình duyệt cô lập khi người dùng đồng ý.
 
 **Trạng thái local 29/10/2026:** PostgreSQL 18 đã kết nối bằng role riêng; API đang dùng HistGradientBoosting thật từ metadata PhreshPhish có nhãn và ngày thu thập. Google Safe Browsing và OpenPhish chạy kết hợp thật, khoá chỉ lưu local. Test độc lập 14.073 đầu vào: recall 78,00%, precision 95,81%, FPR **5,03%**, chưa đạt mục tiêu 5%. Model ở mức thử nghiệm, không tuyên bố đạt H1. Thiếu timestamp gán nhãn chính xác và blacklist lịch sử nên chỉ là benchmark hồi cứu theo ngày thu dữ liệu. [Chi tiết model/dữ liệu](docs/model-run-20261029.md), [nguồn áp dụng](docs/sources-applied.md). Model/corpus/secret local không nằm trong Git; checkout mới không tự có model.
