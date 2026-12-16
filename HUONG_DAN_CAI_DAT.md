@@ -49,15 +49,25 @@ flutter doctor --android-licenses
 
 Bấm `y` để đồng ý hết các giấy phép. `flutter doctor` báo dấu ✓ ở mục Flutter và Android toolchain là được. Mục Visual Studio hay Chrome báo ✗ cũng không sao.
 
-## 2. Tải mã nguồn
+Nếu nhận **bản zip** và chỉ chạy app trên **máy ảo**, có thể **bỏ qua bước cài Flutter**: dùng file APK có sẵn (mục 4, cách nhanh). Cần Flutter khi muốn sửa code hoặc cài lên điện thoại thật.
 
-Mở **PowerShell** và chạy:
+## 2. Lấy mã nguồn
+
+**Cách 1: nhận file zip từ bạn bè (dễ nhất).** Giải nén file zip vào ổ `C:\`, sao cho có thư mục `C:\Lynveris` và bên trong có file `README.md`. Bản zip có sẵn:
+
+- mô hình học máy đã train (`artifacts\model-url-v2`);
+- file cài app cho máy ảo (`artifacts\lynveris-2.1.0-debug.apk`);
+- file cấu hình `.env` mẫu (chưa có khoá API nào).
+
+**Cách 2: tải từ GitHub.** Mở **PowerShell** và chạy:
 
 ```powershell
 cd C:\
 git clone https://github.com/leminhdinhtien-creator/Lynveris.git
 cd C:\Lynveris
 ```
+
+Bản GitHub không có mô hình và APK (xem mục 7).
 
 Từ đây trở đi, mọi lệnh đều chạy trong thư mục `C:\Lynveris`. Nên để ở đường dẫn ngắn, không dấu như trên để Flutter không bị lỗi.
 
@@ -71,7 +81,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.lock
 .\.venv\Scripts\python.exe -m pip install --no-deps -e backend
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
 .\.venv\Scripts\python.exe -m playwright install chromium
 ```
@@ -96,6 +106,15 @@ Kiểm tra bằng trình duyệt:
 - <http://127.0.0.1:8000/docs> là danh sách API.
 
 ## 4. Chạy app Android
+
+### Cách nhanh: cài APK có sẵn (bản zip, chỉ cho máy ảo)
+
+1. Bật máy ảo Android: mở Android Studio → **Virtual Device Manager** → bấm ▶.
+2. Mở thư mục `C:\Lynveris\artifacts`, **kéo thả** file `lynveris-2.1.0-debug.apk` vào cửa sổ máy ảo. Chờ vài giây là app Lynveris xuất hiện trên máy ảo.
+
+File APK này chỉ chạy trên máy ảo trên máy tính (đã cài sẵn địa chỉ máy chủ `10.0.2.2`). Điện thoại thật thì làm theo cách build bằng Flutter bên dưới.
+
+### Cách build bằng Flutter
 
 1. Bật máy ảo Android: mở Android Studio → **Virtual Device Manager** → bấm ▶.
 2. Mở **cửa sổ PowerShell thứ hai** (cửa sổ máy chủ vẫn để chạy) và chạy:
@@ -176,6 +195,8 @@ Mở file `.env` bằng Notepad để chỉnh. Sửa xong thì tắt máy chủ 
 Mỗi người tự tạo khoá riêng. **Không chia sẻ khoá hay file `.env`** qua chat hoặc GitHub.
 
 ## 7. Về mô hình học máy
+
+**Bản zip đã có sẵn mô hình**, không cần làm gì thêm.
 
 Bản tải từ GitHub **chưa có file mô hình học máy** (thư mục `artifacts/` không được đưa lên GitHub). Máy chủ vẫn chạy và chấm điểm bằng các lớp còn lại: phân tích cấu trúc URL, nhận diện tên miền giả mạo thương hiệu, danh bạ ngân hàng/tổ chức Việt Nam, nguồn tin đe doạ và phản ánh cộng đồng.
 
