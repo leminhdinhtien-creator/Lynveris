@@ -1,0 +1,10 @@
+{
+  "n": 120,
+  "before_detected": 97,
+  "after_detected": 120,
+  "phishtank_detected": 120,
+  "increment": 23,
+  "uses_recorded_baseline": true,
+  "label_source": "PhishTank",
+  "scope": "same-positive-cohort replay with actual local source; dependent on labels"
+}

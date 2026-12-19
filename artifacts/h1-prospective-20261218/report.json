@@ -1,0 +1,57 @@
+{
+  "protocol_sha256": "d2e404c6c39409518505f09380bf0af758206ed076cafb8808fedbdb0b142b49",
+  "model_sha256": "8531b563e19ed85589301ebd7873c02fabb0abd1e6cc36d2846fa67a7ad6c6a4",
+  "model_caution_threshold": 0.5167541151577796,
+  "feed_received_at": "2026-12-18T01:29:08Z",
+  "feed_sha256": "866591c3ba868ee5b062870b6a8dce2c4c69763d2fee164d6f6afe6d0d9f3e37",
+  "tranco_list_id": "N4J7W",
+  "tranco_zip_sha256": "7dd934700564f018012b7d0d7b414dfda626e95c48513cfb0a5600caebbe8455",
+  "lookups_started_at": "2026-12-18T01:29:26.015782+00:00",
+  "lookups_finished_at": "2026-12-18T01:34:28.783306+00:00",
+  "observations_sha256": "14a488dbe27297fd61185e9460262347ac11a52272cec6c655a52dfc62967cd7",
+  "dropped_before_test": {
+    "benign_not_registered_domain": 1,
+    "benign_in_phreshphish": 21
+  },
+  "benign_pool_new_domains": 48416,
+  "excluded_lookup_or_model_errors": 11,
+  "quota_hit": false,
+  "run_valid": true,
+  "phishing": {
+    "n": 300,
+    "gsb_detected": 37,
+    "recall_gsb_only": 0.12333333333333334,
+    "recall_gsb_ci95": [
+      0.09081731407277904,
+      0.1653737243980667
+    ],
+    "lynveris_detected": 282,
+    "recall_lynveris": 0.94,
+    "recall_lynveris_ci95": [
+      0.9071605545391724,
+      0.961713630609928
+    ],
+    "gain_points": 81.66666666666667,
+    "gain_ci95_points": [
+      76.8971381917203,
+      85.63547361825283
+    ],
+    "model_alone_detected": 275,
+    "not_in_gsb_at_lookup": 263,
+    "model_detected_among_not_in_gsb": 245
+  },
+  "benign": {
+    "n": 1989,
+    "false_alarms_lynveris": 33,
+    "fpr_lynveris": 0.016591251885369532,
+    "fpr_ci95": [
+      0.01183806287169788,
+      0.023208106290450264
+    ],
+    "gsb_flagged": 3,
+    "model_flagged": 31
+  },
+  "h1_gain_met": true,
+  "h1_fpr_met": true,
+  "h1_confirmed_this_run": true
+}

@@ -2,3 +2,6 @@ line-length = 100
 target-version = "py310"
 [lint]
 select = ["E4", "E7", "E9", "F", "I"]
+[format]
+# Kept byte-for-byte as it ran on 2026-12-18 (evidence for the H1 prospective test).
+exclude = ["scripts/h1_prospective_test.py"]

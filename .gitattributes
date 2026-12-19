@@ -4,3 +4,5 @@
 *.jar binary
 # Preserve the upstream Unicode snapshot byte-for-byte, including its whitespace.
 backend/lynveris/data/confusables.txt -whitespace
+# Evidence files keep their exact bytes so the sha256 values recorded in reports still match.
+artifacts/** -text

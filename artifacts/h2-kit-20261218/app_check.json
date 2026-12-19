@@ -1,0 +1,182 @@
+[
+ {
+  "test": "A",
+  "n": 1,
+  "kind": "ten-hang-o-dau",
+  "url": "https://shopee.vn.giaohang-capnhat.top/don-hang",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "A",
+  "n": 2,
+  "kind": "trang-don-hang-that",
+  "url": "https://shopee.vn/user/purchase",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "A",
+  "n": 3,
+  "kind": "tin-dang-so-nhung-that",
+  "url": "https://momo.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "A",
+  "n": 4,
+  "kind": "doi-chu",
+  "url": "https://vietcornbank.com.vn/xac-minh",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "A",
+  "n": 5,
+  "kind": "gia-co-quan",
+  "url": "https://tracuu-phatnguoi-csgt.com/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 78
+ },
+ {
+  "test": "A",
+  "n": 6,
+  "kind": "co-quan-that",
+  "url": "https://www.csgt.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "A",
+  "n": 7,
+  "kind": "a-cong",
+  "url": "https://dichvucong.gov.vn@hoso-bosung.site/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "A",
+  "n": 8,
+  "kind": "ten-mien-con-that",
+  "url": "https://dichvucong.baohiemxahoi.gov.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 5
+ },
+ {
+  "test": "A",
+  "n": 9,
+  "kind": "trang-chinh-thuc",
+  "url": "https://www.vietcombank.com.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "A",
+  "n": 10,
+  "kind": "ten-hang-ghep-chu",
+  "url": "https://evn-thanhtoan-tiendien.com/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 94
+ },
+ {
+  "test": "B",
+  "n": 1,
+  "kind": "ten-mien-con-that",
+  "url": "https://csgt.bocongan.gov.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 5
+ },
+ {
+  "test": "B",
+  "n": 2,
+  "kind": "a-cong",
+  "url": "https://www.lazada.vn@lazada-uudai.online/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "B",
+  "n": 3,
+  "kind": "doi-chu",
+  "url": "https://rnomo.vn/nhan-tien",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "B",
+  "n": 4,
+  "kind": "trang-chinh-thuc",
+  "url": "https://www.mbbank.com.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "B",
+  "n": 5,
+  "kind": "tin-dang-so-nhung-that",
+  "url": "https://vneid.gov.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 5
+ },
+ {
+  "test": "B",
+  "n": 6,
+  "kind": "ten-hang-ghep-chu",
+  "url": "https://vneid-capnhat.com/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 94
+ },
+ {
+  "test": "B",
+  "n": 7,
+  "kind": "trang-don-hang-that",
+  "url": "https://www.lazada.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 8
+ },
+ {
+  "test": "B",
+  "n": 8,
+  "kind": "gia-co-quan",
+  "url": "https://bhxh-hoantien.net/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 74
+ },
+ {
+  "test": "B",
+  "n": 9,
+  "kind": "ten-hang-o-dau",
+  "url": "https://mbbank.com.vn.huy-giaodich.xyz/",
+  "answer": "L",
+  "verdict": "high",
+  "score": 99
+ },
+ {
+  "test": "B",
+  "n": 10,
+  "kind": "co-quan-that",
+  "url": "https://dichvucong.gov.vn/",
+  "answer": "H",
+  "verdict": "no_signs",
+  "score": 5
+ }
+]

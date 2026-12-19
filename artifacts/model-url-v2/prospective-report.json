@@ -1,0 +1,14 @@
+{
+  "model_sha256": "8531b563e19ed85589301ebd7873c02fabb0abd1e6cc36d2846fa67a7ad6c6a4",
+  "model_version": "20261212T024310Z",
+  "feed": "data\\prospective-openphish-google-20261029-v1",
+  "feed_sha256": "791f916b6ec5a9dd670d440b4653766b4c4cb5f90b5ba2cff5130b4981d40cd0",
+  "evaluated_at": "2026-12-12T02:59:53.746232+00:00",
+  "positives": 300,
+  "v2_detection_rate_caution_threshold": 0.91,
+  "v2_detection_rate_high_threshold": 0.88,
+  "v2_low_support_links": 38,
+  "v1_detection_rate": 0.8866666666666667,
+  "v1_scored": 300,
+  "limits": "phishing-only feed: no false-positive rate; single snapshot; not a guarantee"
+}

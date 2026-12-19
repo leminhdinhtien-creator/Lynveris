@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-03T14:03:16.150554+00:00",
+  "app": "Local FastAPI preview. Isolated research-events DB. No consent or event writes.",
+  "baseline_positive_misses_replayed": 23,
+  "positive_misses_now_high": 23,
+  "positive_misses_with_phishtank_hit": 23,
+  "legitimate_control_count": 12,
+  "legitimate_control_verdicts": {
+    "no_signs": 12
+  },
+  "legitimate_controls_with_phishtank_hit": 0,
+  "all_requests_avoided_opening_target": true,
+  "not_independent_accuracy_estimate": true
+}

@@ -1,0 +1,141 @@
+{
+  "model_sha256": "8531b563e19ed85589301ebd7873c02fabb0abd1e6cc36d2846fa67a7ad6c6a4",
+  "model_version": "20261212T024310Z",
+  "dataset": "data\\tranco-benign-5635N-v1",
+  "test_sha256": "84150e71bdd9afc8156286a068c0102d26a43d5291127fa6592f5426fa118bc0",
+  "evaluated_at": "2026-12-12T02:50:45+00:00",
+  "links": 9208,
+  "model": {
+    "all": {
+      "n": 9208,
+      "alert_rate_caution": 0.0023892267593397048,
+      "alert_rate_high": 0.0006516072980017377,
+      "low_support": 6642
+    },
+    "global": {
+      "n": 7917,
+      "alert_rate_caution": 0.0023998989516230895,
+      "alert_rate_high": 0.0006315523556902868,
+      "low_support": 6588
+    },
+    "global/home": {
+      "n": 7917,
+      "alert_rate_caution": 0.0023998989516230895,
+      "alert_rate_high": 0.0006315523556902868,
+      "low_support": 6588
+    },
+    "vn": {
+      "n": 1291,
+      "alert_rate_caution": 0.0023237800154918666,
+      "alert_rate_high": 0.000774593338497289,
+      "low_support": 54
+    },
+    "vn/home": {
+      "n": 363,
+      "alert_rate_caution": 0.0027548209366391185,
+      "alert_rate_high": 0.0,
+      "low_support": 16
+    },
+    "vn/page": {
+      "n": 928,
+      "alert_rate_caution": 0.0021551724137931034,
+      "alert_rate_high": 0.0010775862068965517,
+      "low_support": 38
+    }
+  },
+  "offline_verdict": {
+    "all": {
+      "n": 9208,
+      "no_signs": 0.9977193744569939,
+      "caution": 0.001629018245004344,
+      "high": 0.0006516072980017377
+    },
+    "global": {
+      "n": 7917,
+      "no_signs": 0.9981053429329292,
+      "caution": 0.0015157256536566881,
+      "high": 0.00037893141341417203
+    },
+    "vn": {
+      "n": 1291,
+      "no_signs": 0.9953524399690162,
+      "caution": 0.0023237800154918666,
+      "high": 0.0023237800154918666
+    }
+  },
+  "offline_high_examples": [
+    [
+      "https://www.binance.info/",
+      76
+    ],
+    [
+      "https://google.cf/",
+      76
+    ],
+    [
+      "https://msb.gov.tr/",
+      74
+    ],
+    [
+      "https://dl.revolt.vn/RevoltPC-Setup.exe",
+      88
+    ],
+    [
+      "https://vh.revolt.vn/updates/RevoltVH.exe",
+      88
+    ],
+    [
+      "https://dl.revolt.vn/RevoltG.Installer.exe",
+      88
+    ]
+  ],
+  "compare:model-url-v2-prev-20261212T012900Z": {
+    "all": {
+      "n": 9208,
+      "alert_rate_caution": 0.2709600347523892,
+      "alert_rate_high": 0.09480886185925283,
+      "low_support": 8054
+    },
+    "global": {
+      "n": 7917,
+      "alert_rate_caution": 0.22584312239484652,
+      "alert_rate_high": 0.07376531514462549,
+      "low_support": 6763
+    },
+    "global/home": {
+      "n": 7917,
+      "alert_rate_caution": 0.22584312239484652,
+      "alert_rate_high": 0.07376531514462549,
+      "low_support": 6763
+    },
+    "vn": {
+      "n": 1291,
+      "alert_rate_caution": 0.5476374903175832,
+      "alert_rate_high": 0.2238574748257165,
+      "low_support": 1291
+    },
+    "vn/home": {
+      "n": 363,
+      "alert_rate_caution": 0.6584022038567493,
+      "alert_rate_high": 0.2865013774104683,
+      "low_support": 363
+    },
+    "vn/page": {
+      "n": 928,
+      "alert_rate_caution": 0.5043103448275862,
+      "alert_rate_high": 0.19935344827586207,
+      "low_support": 928
+    }
+  },
+  "compare:v1": {
+    "global": {
+      "n": 7917,
+      "alert_rate": 0.14828849311607933
+    },
+    "vn": {
+      "n": 1291,
+      "alert_rate": 0.19054996127033308
+    }
+  },
+  "limits": "benign-only popular domains: false-alarm rates, no recall; Tranco may contain a few malicious domains; three registry entries and two look-alike rule fixes were made after reviewing rule hits on the whole Tranco top list, so the offline verdict numbers are slightly optimistic, while the model numbers are not (no test domain was trained on)"
+}
