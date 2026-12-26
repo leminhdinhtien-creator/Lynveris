@@ -47,36 +47,30 @@ flutter doctor
 flutter doctor --android-licenses
 ```
 
-Bấm `y` để đồng ý hết các giấy phép. `flutter doctor` báo dấu ✓ ở mục Flutter và Android toolchain là được. Mục Visual Studio hay Chrome báo ✗ cũng không sao.
+Đọc các điều khoản và xác nhận nếu đồng ý. `flutter doctor` báo dấu ✓ ở mục Flutter và Android toolchain là được. Mục Visual Studio hay Chrome báo ✗ cũng không sao.
 
-Nếu nhận **bản zip** và chỉ chạy app trên **máy ảo**, có thể **bỏ qua bước cài Flutter**: dùng file APK có sẵn (mục 4, cách nhanh). Cần Flutter khi muốn sửa code hoặc cài lên điện thoại thật.
+Cần Flutter khi muốn chạy ứng dụng Android từ mã nguồn. Nếu chỉ thử giao diện web, có thể bỏ qua phần Android và Flutter.
 
 ## 2. Lấy mã nguồn
 
-**Cách 1: nhận file zip từ bạn bè (dễ nhất).** Giải nén file zip vào ổ `C:\`, sao cho có thư mục `C:\Lynveris` và bên trong có file `README.md`. Bản zip có sẵn:
+Mở PowerShell và chạy các lệnh sau nếu chưa có thư mục `C:\Lynveris`.
 
-- mô hình học máy đã train (`artifacts\model-url-v2`);
-- file cài app cho máy ảo (`artifacts\lynveris-2.1.0-debug.apk`);
-- file cấu hình `.env` mẫu (chưa có khoá API nào).
+~~~powershell
+Set-Location C:\
+git clone --branch v1.0 https://github.com/leminhdinhtien-creator/Lynveris.git Lynveris
+Set-Location C:\Lynveris
+~~~
 
-**Cách 2: tải từ GitHub.** Mở **PowerShell** và chạy:
+Hoặc tải [mã nguồn ZIP của bản nộp](https://github.com/leminhdinhtien-creator/Lynveris/archive/refs/tags/v1.0.zip) rồi giải nén. Cả hai cách đều có sẵn mô hình URL. Tệp ZIP mã nguồn chưa có APK đã biên dịch.
 
-```powershell
-cd C:\
-git clone https://github.com/leminhdinhtien-creator/Lynveris.git
-cd C:\Lynveris
-```
-
-Bản GitHub không có mô hình và APK (xem mục 7).
-
-Từ đây trở đi, mọi lệnh đều chạy trong thư mục `C:\Lynveris`. Nên để ở đường dẫn ngắn, không dấu như trên để Flutter không bị lỗi.
+Các lệnh bên dưới dùng `C:\Lynveris` làm ví dụ. Nếu lưu ở nơi khác, thay đường dẫn tương ứng. Mở đúng thư mục chứa `README.md`, `backend`, `artifacts` và `mobile`.
 
 ## 3. Chạy máy chủ (backend)
 
 ### 3.1. Cài lần đầu (chỉ làm 1 lần)
 
 ```powershell
-cd C:\Lynveris
+Set-Location C:\Lynveris
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.lock
@@ -93,7 +87,7 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ### 3.2. Bật máy chủ (làm mỗi lần muốn dùng)
 
 ```powershell
-cd C:\Lynveris
+Set-Location C:\Lynveris
 .\.venv\Scripts\python.exe -X utf8 -m uvicorn lynveris.api:app --host 127.0.0.1 --port 8000
 ```
 
@@ -107,12 +101,7 @@ Kiểm tra bằng trình duyệt:
 
 ## 4. Chạy app Android
 
-### Cách nhanh: cài APK có sẵn (bản zip, chỉ cho máy ảo)
-
-1. Bật máy ảo Android: mở Android Studio → **Virtual Device Manager** → bấm ▶.
-2. Mở thư mục `C:\Lynveris\artifacts`, **kéo thả** file `lynveris-2.1.0-debug.apk` vào cửa sổ máy ảo. Chờ vài giây là app Lynveris xuất hiện trên máy ảo.
-
-File APK này chỉ chạy trên máy ảo trên máy tính (đã cài sẵn địa chỉ máy chủ `10.0.2.2`). Điện thoại thật thì làm theo cách build bằng Flutter bên dưới.
+Nếu đã có APK debug 2.1.0 được cấu hình cho máy ảo, kéo thả APK vào cửa sổ Android Emulator. Nếu tải mã nguồn từ GitHub, dùng các bước sau.
 
 ### Cách build bằng Flutter
 
@@ -120,7 +109,7 @@ File APK này chỉ chạy trên máy ảo trên máy tính (đã cài sẵn đ�
 2. Mở **cửa sổ PowerShell thứ hai** (cửa sổ máy chủ vẫn để chạy) và chạy:
 
 ```powershell
-cd C:\Lynveris\mobile
+Set-Location C:\Lynveris\mobile
 flutter pub get
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
@@ -131,7 +120,7 @@ Nếu Flutter hỏi chọn thiết bị ("Please choose one"), gõ số của d�
 - Muốn có file APK để cài lại sau này:
 
 ```powershell
-cd C:\Lynveris\mobile
+Set-Location C:\Lynveris\mobile
 flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
@@ -145,7 +134,7 @@ File APK nằm ở `mobile\build\app\outputs\flutter-apk\app-debug.apk`. Kéo th
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:8000 tcp:8000
-cd C:\Lynveris\mobile
+Set-Location C:\Lynveris\mobile
 flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000
 ```
 
@@ -155,26 +144,14 @@ Lệnh `adb reverse` phải chạy lại mỗi lần cắm cáp.
 
 ### Kiểm tra link
 
-Trong app, dán link `https://vietcombank-xacminh-taikhoan.top/dang-nhap` rồi bấm **Kiểm tra đường link**. Kết quả sẽ là **Nguy cơ lừa đảo cao**. Link này là ví dụ giả, không phải trang thật.
+Dán `https://www.hutech.edu.vn/` và bấm **Kiểm tra đường link**. Xem tên máy chủ thực và bằng chứng phân tích URL. Có thể thử lại với Sandbox để quan sát trang đích khi máy chủ đã cài Chromium.
 
 ### Tự bắt link trong tin nhắn
 
 1. Trang chủ → thẻ **Tự bắt link trong tin nhắn** → bật công tắc.
 2. Bấm **Cho phép** khi Android hỏi quyền thông báo, rồi **Mở cài đặt** → bật công tắc của Lynveris → **Allow** → quay lại app. Màn hình báo **Đang bảo vệ** là xong.
 3. Bấm nút **Thử cảnh báo** để xem cảnh báo mẫu.
-4. Gửi một tin SMS giả vào máy ảo để thử thật. Mở PowerShell và chạy:
-
-```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" emu sms send 0901234567 "VCB: Tai khoan bi tam khoa. Xac minh tai vcb-xacminh-taikhoan.top/dang-nhap"
-```
-
-Vài giây sau, cảnh báo đỏ hiện ở đầu màn hình. Có thể gửi SMS bằng giao diện: bấm **⋯** ở thanh bên máy ảo → **Phone** → ô **SMS message** → **Send message**.
-
-Lưu ý:
-
-- Với APK cài từ file trên **Android 13 trở lên**, công tắc của Lynveris có thể bị mờ. Vào **Cài đặt → Ứng dụng → Lynveris → dấu ⋮ góc trên → Cho phép cài đặt hạn chế**, rồi bật lại.
-- Từ **Android 15**, tin có dãy giống mã OTP bị Android tự ẩn với mọi app khác, nên Lynveris không đọc được link trong những tin đó.
-- Zalo bật chế độ ẩn nội dung tin nhắn thì Lynveris cũng không thấy link.
+4. Để thử nhận link trong tin nhắn, dùng chức năng gửi SMS của Android Emulator. Mở **Extended controls → Phone**, nhập tin nhắn có địa chỉ `https://www.hutech.edu.vn/` và gửi tới máy ảo. Kiểm tra xem ứng dụng đã nhận diện đường link chưa. Dùng nút **Thử cảnh báo** khi muốn xem giao diện báo động đỏ.
 
 ### Phòng gia đình
 
@@ -194,13 +171,36 @@ Mở file `.env` bằng Notepad để chỉnh. Sửa xong thì tắt máy chủ 
 
 Mỗi người tự tạo khoá riêng. **Không chia sẻ khoá hay file `.env`** qua chat hoặc GitHub.
 
-## 7. Về mô hình học máy
+## 7. Kiểm tra mô hình học máy
 
-**Bản zip đã có sẵn mô hình**, không cần làm gì thêm.
+Từ thư mục gốc, khởi động API như mục 3.2. Trong cửa sổ PowerShell thứ hai, chạy lệnh sau.
 
-Bản tải từ GitHub **chưa có file mô hình học máy** (thư mục `artifacts/` không được đưa lên GitHub). Máy chủ vẫn chạy và chấm điểm bằng các lớp còn lại: phân tích cấu trúc URL, nhận diện tên miền giả mạo thương hiệu, danh bạ ngân hàng/tổ chức Việt Nam, nguồn tin đe doạ và phản ánh cộng đồng.
+~~~powershell
+Invoke-RestMethod http://127.0.0.1:8000/v2/capabilities |
+    Select-Object version, ml_model_v2, ml_model_v2_version
+~~~
 
-Nếu được chủ đồ án gửi thư mục `model-url-v2` (gồm `model.joblib` và `manifest.json`), chép vào `C:\Lynveris\artifacts\model-url-v2\` rồi khởi động lại máy chủ. Chỉ dùng file mô hình từ người bạn tin tưởng.
+Kết quả mong đợi là `2.1.0`, `ready` và `20261212T024310Z`. Nếu trạng thái là `unavailable`, kiểm tra đúng thư mục chạy, phiên bản scikit-learn 1.7.2 và hai tệp `model.joblib`, `manifest.json` trong `artifacts\model-url-v2`.
+
+~~~powershell
+(Get-FileHash .\artifacts\model-url-v2\model.joblib -Algorithm SHA256).Hash
+~~~
+
+SHA-256 của mô hình đi kèm là `8531b563e19ed85589301ebd7873c02fabb0abd1e6cc36d2846fa67a7ad6c6a4`. Chỉ nạp tệp Joblib từ nguồn đáng tin cậy.
+
+Có thể kiểm tra dự đoán qua API bằng lệnh sau khi dùng cấu hình mẫu.
+
+~~~powershell
+$body = @{
+    url = 'https://www.hutech.edu.vn/'
+    enable_sandbox = $false
+    use_threat_intelligence = $false
+} | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/v2/analyze-url' -ContentType 'application/json' -Body $body
+$result.model | Select-Object status, feature_version, score, alert
+~~~
+
+Khi mô hình hoạt động, `status` là `ready` và `feature_version` là `url-v2`. Điểm mô hình chỉ là một phần của kết luận cuối.
 
 ## 8. Gặp lỗi thì làm gì
 
@@ -217,9 +217,10 @@ Nếu được chủ đồ án gửi thư mục `model-url-v2` (gồm `model.job
 ## 9. Chạy bộ kiểm thử (dành cho người muốn kiểm tra code)
 
 ```powershell
-cd C:\Lynveris
+Set-Location C:\Lynveris
 .\.venv\Scripts\python.exe -m pytest backend/tests -q
-cd mobile
+Set-Location mobile
+flutter pub get
 flutter test
 ```
 
