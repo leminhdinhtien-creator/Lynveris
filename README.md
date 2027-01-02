@@ -19,6 +19,15 @@ Người dùng dán link, chia sẻ từ ứng dụng khác hoặc cấp quyền
 
 Ứng dụng cũng hỗ trợ quét ảnh, mã QR và tra cứu phản ánh cộng đồng. Khi chưa phát hiện dấu hiệu đáng ngờ, hãy xác minh người gửi trước khi đăng nhập, cung cấp thông tin hoặc chuyển tiền.
 
+## Giới hạn của Docker Compose ở tag v1.0
+
+Cấu hình mặc định của Lynveris 2.1.0 khởi động PostgreSQL 18, cập nhật lược đồ cơ sở dữ liệu rồi chạy API. Dù `/ready` trả về HTTP 200, hai chức năng sau vẫn cần cấu hình thêm.
+
+| Chức năng | Thành phần còn thiếu | Cách chạy và kiểm tra |
+| --- | --- | --- |
+| Chấm điểm URL bằng mô hình v2.1 | Compose dựng ảnh từ `./backend`. Trọng số trong [artifacts/model-url-v2](artifacts/model-url-v2) nằm ngoài thư mục này và Compose mặc định chưa gắn thư mục đó vào container. | Tạo `compose.model.yaml` theo [hướng dẫn Docker và PostgreSQL](docs/van-hanh-dacn.md#docker-và-postgresql) để gắn thư mục ở chế độ chỉ đọc. Sau khi khởi động lại với cấu hình này, kiểm tra `ml_model_v2` ở [`/v2/capabilities`](http://127.0.0.1:8000/v2/capabilities). Giá trị cần thấy là `ready`. |
+| Chụp trang đích và xem trực tiếp trong Sandbox | Ảnh Docker mặc định chưa cài trình duyệt Chromium. | Chạy API theo hướng dẫn Windows bên dưới và cài Chromium theo mục [Cấu hình bổ sung](#cấu-hình-bổ-sung). Bật Sandbox khi kiểm tra trang HUTECH, rồi kiểm tra ảnh chụp và khung hình trực tiếp. |
+
 ## Chạy trên Windows
 
 Cần Python 3.10–3.12 và Git. Để chạy ứng dụng Android cần thêm Flutter 3.47.4, Android SDK và máy ảo. Có thể thử giao diện web ngay sau khi khởi động API.
