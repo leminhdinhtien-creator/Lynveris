@@ -1,0 +1,12 @@
+# Keep credentials, research data and local builds out of the root context.
+**
+!backend/requirements.lock
+!backend/pyproject.toml
+!backend/alembic.ini
+!backend/migrations/**/*.py
+!backend/lynveris/**/*.py
+!backend/lynveris/data/*.txt
+!backend/lynveris/data/*.json
+!backend/lynveris/data/*.dat
+!artifacts/model-url-v2/manifest.json
+!artifacts/model-url-v2/model.joblib

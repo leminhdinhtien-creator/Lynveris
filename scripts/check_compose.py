@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,8 +24,12 @@ def main():
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=15) as client:
         ready = client.get("/ready")
         record("PostgreSQL readiness", ready.status_code, 200)
+        caps = client.get("/v2/capabilities").raise_for_status().json()
+        manifest = json.loads(Path("artifacts/model-url-v2/manifest.json").read_text("utf-8"))
+        record("Packaged URL model ready", caps["ml_model_v2"], "ready")
+        record("Packaged model version", caps["ml_model_v2_version"], manifest["version"])
         body = client.post("/v1/check", json={"url": "https://example.org"}).json()
-        record("Unconfigured model is transparent", body["model"]["status"], "unavailable")
+        record("Legacy v1 model remains optional", body["model"]["status"], "unavailable")
         record("No false clear verdict without model", body["verdict"], "insufficient")
         record(
             "Invalid scheme rejected",
@@ -39,6 +44,18 @@ def main():
         command("docker", "compose", "exec", "-T", "api", "id", "-u"),
         "10001",
     )
+    # Exercise the installed browser under the same user, tmpfs and limits as the API.
+    probe = Path(__file__).with_name("check_docker_runtime.py")
+    runtime = json.loads(
+        subprocess.check_output(
+            ["docker", "compose", "exec", "-T", "api", "python", "-"],
+            input=probe.read_bytes(),
+            timeout=90,
+        )
+    )
+    record("Model returns probability", runtime["scored"], True)
+    record("Mobile screenshot", runtime["mobile"], True)
+    record("Desktop screenshot", runtime["desktop"], True)
     container = command("docker", "compose", "ps", "-q", "api")
     record(
         "Read-only root filesystem",
@@ -53,7 +70,7 @@ def main():
         json.dumps(
             {
                 "checked_at": datetime.now(timezone.utc).isoformat(),
-                "environment": "GitHub Actions Ubuntu Docker Compose",
+                "environment": f"Docker Compose ({sys.platform})",
                 "checks": records,
             },
             indent=2,
@@ -62,6 +79,7 @@ def main():
     )
     print(json.dumps({"compose_checks": len(records), "passed": sum(r["passed"] for r in records)}))
     if not all(r["passed"] for r in records):
+        print(json.dumps([r for r in records if not r["passed"]]))
         raise SystemExit(1)
 
 

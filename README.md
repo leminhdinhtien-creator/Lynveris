@@ -19,16 +19,25 @@ Người dùng dán link, chia sẻ từ ứng dụng khác hoặc cấp quyền
 
 Ứng dụng cũng hỗ trợ quét ảnh, mã QR và tra cứu phản ánh cộng đồng. Khi chưa phát hiện dấu hiệu đáng ngờ, hãy xác minh người gửi trước khi đăng nhập, cung cấp thông tin hoặc chuyển tiền.
 
-## Giới hạn của Docker Compose ở tag v1.0
+## Chạy Lynveris 2.1.0 bằng Docker Compose
 
-Cấu hình mặc định của Lynveris 2.1.0 khởi động PostgreSQL 18, cập nhật lược đồ cơ sở dữ liệu rồi chạy API. Dù `/ready` trả về HTTP 200, hai chức năng sau vẫn cần cấu hình thêm.
+Trên nhánh `main`, ảnh API có sẵn **mô hình URL v2.1** và **Chromium Headless Shell** cho Playwright. Docker tải trình duyệt khi dựng ảnh. Máy chạy chỉ cần Docker với Compose và kết nối mạng để dựng lần đầu. Nếu chưa có mã nguồn, tải [bản main](https://github.com/leminhdinhtien-creator/Lynveris/archive/refs/heads/main.zip) và giải nén. Mở PowerShell trong thư mục chứa `compose.yaml`.
 
-| Chức năng | Thành phần còn thiếu | Cách chạy và kiểm tra |
-| --- | --- | --- |
-| Chấm điểm URL bằng mô hình v2.1 | Compose dựng ảnh từ `./backend`. Trọng số trong [artifacts/model-url-v2](artifacts/model-url-v2) nằm ngoài thư mục này và Compose mặc định chưa gắn thư mục đó vào container. | Tạo `compose.model.yaml` theo [hướng dẫn Docker và PostgreSQL](docs/van-hanh-dacn.md#docker-và-postgresql) để gắn thư mục ở chế độ chỉ đọc. Sau khi khởi động lại với cấu hình này, kiểm tra `ml_model_v2` ở [`/v2/capabilities`](http://127.0.0.1:8000/v2/capabilities). Giá trị cần thấy là `ready`. |
-| Chụp trang đích và xem trực tiếp trong Sandbox | Ảnh Docker mặc định chưa cài trình duyệt Chromium. | Chạy API theo hướng dẫn Windows bên dưới và cài Chromium theo mục [Cấu hình bổ sung](#cấu-hình-bổ-sung). Bật Sandbox khi kiểm tra trang HUTECH, rồi kiểm tra ảnh chụp và khung hình trực tiếp. |
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Đặt POSTGRES_PASSWORD trong .env thành mật khẩu riêng, chỉ dùng ký tự URL-safe.
+docker compose up --build -d --wait api
+Invoke-RestMethod http://127.0.0.1:8000/v2/capabilities |
+    Select-Object version, ml_model_v2, ml_model_v2_version, sandbox_enabled
+```
 
-## Chạy trên Windows
+1. Kiểm tra API trả về `2.1.0`, `ready`, `20261212T024310Z` và `True`. Trường `ml_model` dành cho v1, có thể hiện `unavailable`.
+2. Mở [Lynveris](http://127.0.0.1:8000/), nhập `https://www.hutech.edu.vn/` và bật Sandbox. Kiểm tra ảnh trang đích và chế độ xem trực tiếp. Máy chủ cần truy cập được trang đích.
+3. Dừng bằng `docker compose down`. PostgreSQL giữ dữ liệu trong volume. Xem [hướng dẫn kiểm tra Docker](docs/van-hanh-dacn.md#docker-và-postgresql) nếu cần.
+
+**Mốc nộp bài.** Tag [v1.0](https://github.com/leminhdinhtien-creator/Lynveris/tree/v1.0) giữ nguyên mã đã nộp. Ở mốc đó, Compose mặc định còn thiếu trọng số v2.1 và Chromium trong ảnh API. Phần đóng gói được bổ sung sau khi gắn tag, giữ nguyên phiên bản ứng dụng và trọng số.
+
+## Chạy trực tiếp trên Windows (không dùng Docker)
 
 Cần Python 3.10–3.12 và Git. Để chạy ứng dụng Android cần thêm Flutter 3.47.4, Android SDK và máy ảo. Có thể thử giao diện web ngay sau khi khởi động API.
 
@@ -79,7 +88,7 @@ Chỉnh `.env` trên máy chạy API và khởi động lại dịch vụ. Giữ
 
 | Chức năng | Cách cấu hình |
 | --- | --- |
-| Sandbox | Cài Chromium bằng `.\.venv\Scripts\python.exe -m playwright install chromium`, sau đó bật Sandbox khi quét. |
+| Sandbox | Docker trên `main` đã có Chromium. Khi chạy trực tiếp, cài Chromium bằng `.\.venv\Scripts\python.exe -m playwright install chromium`, sau đó bật Sandbox khi quét. |
 | Google Safe Browsing | Đặt `LYNVERIS_GOOGLE_API_KEY` và `LYNVERIS_THREAT_PROVIDER=google`. |
 | OpenPhish Community | Với mục đích học thuật phù hợp, đặt `LYNVERIS_OPENPHISH_ACADEMIC_USE=true` và chọn `LYNVERIS_THREAT_PROVIDER=openphish` hoặc `combined` nếu đã cấu hình Google. |
 | PhishTank | Đặt `LYNVERIS_PHISHTANK_SNAPSHOT_PATH` tới bản xuất CSV hợp lệ. |

@@ -37,30 +37,30 @@ docker compose logs --tail 50 api
 
 Compose chạy PostgreSQL 18, áp dụng migration rồi khởi động API tại cổng 8000. Dừng dịch vụ bằng `docker compose down`. Dữ liệu PostgreSQL vẫn còn trong volume.
 
-Cấu hình Compose mặc định dùng để kiểm tra API và cơ sở dữ liệu khi chưa gắn mô hình. Muốn nạp mô hình v2 trong Docker, tạo tệp `compose.model.yaml` ở thư mục gốc với nội dung sau.
+### Kiểm tra mô hình và Chromium trên nhánh `main`
 
-~~~yaml
-services:
-  api:
-    volumes:
-      - ./artifacts/model-url-v2:/app/artifacts/model-url-v2:ro
-    environment:
-      LYNVERIS_MODEL_V2_DIRECTORY: /app/artifacts/model-url-v2
-~~~
+Dựng ảnh từ thư mục gốc chứa `compose.yaml`. Tệp `.dockerignore` giới hạn nội dung gửi vào quá trình dựng ảnh. Dịch vụ `migrate` chỉ cập nhật cơ sở dữ liệu. Dịch vụ `api` có thêm hai thành phần sau.
 
-~~~powershell
-docker compose -f compose.yaml -f compose.model.yaml up --build -d --wait api
-Invoke-RestMethod http://127.0.0.1:8000/v2/capabilities
-~~~
+- **Mô hình URL v2.1** dùng `manifest.json` và `model.joblib` trong `artifacts/model-url-v2`. Khi dựng ảnh, bộ nạp kiểm tra trọng số, mã đặc trưng và phiên bản scikit-learn. Nếu kiểm tra thất bại, quá trình dựng dừng lại. Giữ `LYNVERIS_MODEL_V2_DIRECTORY=artifacts/model-url-v2` như trong `.env.example`.
+- **Chromium Headless Shell** được cài theo phiên bản Playwright trong `backend/requirements.lock`. Trình duyệt chạy dưới tài khoản `lynveris`, dùng vùng tạm `/tmp` của container. Bật `LYNVERIS_SANDBOX_ENABLED=true` và chọn Sandbox khi quét để chụp trang đích.
 
-Ảnh Docker mặc định chưa cài trình duyệt Chromium. Để xem trang đích trong Sandbox, dùng hướng dẫn chạy trực tiếp trên Windows.
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/v2/capabilities |
+    Select-Object version, ml_model_v2, ml_model_v2_version, sandbox_enabled
+```
+
+Kết quả mong đợi lần lượt là `2.1.0`, `ready`, `20261212T024310Z` và `True`. Nếu trạng thái khác, kiểm tra tệp `.env`, cấu hình Compose ghi đè và nhật ký `docker compose logs --tail 50 api`. Riêng `/ready` chỉ kiểm tra truy cập cơ sở dữ liệu và trả trạng thái của một số thành phần cũ.
+
+Ở tag `v1.0`, ảnh mặc định thiếu trọng số v2.1 và Chromium. [Hướng dẫn tại tag](https://github.com/leminhdinhtien-creator/Lynveris/blob/v1.0/docs/van-hanh-dacn.md#docker-và-postgresql) mô tả cách gắn mô hình thủ công cho bản đó. Trên `main` không cần dùng tệp `compose.model.yaml`.
+
+API chỉ mở cổng trên máy cục bộ. Chromium và API vẫn chạy chung container. Khi thử nghiệm, dùng trang công khai đã biết và tránh đường dẫn chứa thông tin riêng tư. Cần tách trình duyệt và giới hạn truy cập mạng trước khi mở dịch vụ cho người dùng Internet.
 
 ## Kiểm thử tích hợp
 
 Sau lệnh `docker compose up --build -d --wait api` ở trên, chạy
 `python scripts/check_compose.py` trong môi trường đã cài requirements để kiểm tra
 PostgreSQL sẵn sàng, API chạy UID 10001, root filesystem chỉ đọc, cổng DB không
-được publish và phản hồi chặn đầu vào hoạt động. Kết quả JSON ghi tại
+được công khai và phản hồi chặn đầu vào hoạt động. Lệnh này còn chạy phép dự đoán URL và chụp trang HTML nội bộ ở hai kích thước màn hình ngay trong container API. Phép thử không cần khóa dịch vụ bên ngoài. Kết quả JSON ghi tại
 `artifacts/w07/compose-checks.json`.
 
 Không sao chép `.env.example` đè lên `.env` đang dùng. Khi thử Compose trên cùng
